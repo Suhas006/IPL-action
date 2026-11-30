@@ -1,9 +1,46 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoom, fetchRoom, fetchSeason, findOnlineMatch, socket, submitMatchResult } from "../api/client.js";
-import { BOWLERS, PLAYERS } from "../data/players.js";
+import { BOWLERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
 
-const DEFAULT_BATTERS = PLAYERS.slice(0, 6).map((p) => ({ name: p.name, role: p.role }));
-const OPP_BATTERS = PLAYERS.slice(12, 18).map((p) => ({ name: p.name, role: p.role }));
+function getTeamBatters(team, squad = []) {
+  if (Array.isArray(squad) && squad.length >= 2) {
+    const preferred = [
+      ...squad.filter((p) => p.role !== "Bowler"),
+      ...squad.filter((p) => p.role === "Bowler")
+    ];
+    return preferred.slice(0, 6).map((p) => ({ name: p.name, role: p.role || "Batter" }));
+  }
+  return (TEAM_ROSTERS[team]?.batters || TEAM_ROSTERS.CSK.batters).map((b) => ({ ...b }));
+}
+
+function getTeamBowlers(team, excludeNames = []) {
+  const excluded = new Set(excludeNames.map((n) => n.toLowerCase()));
+  const primary = (TEAM_ROSTERS[team]?.bowlers || BOWLERS).filter(
+    (bw) => !excluded.has(bw.name.toLowerCase())
+  );
+  if (primary.length >= 3) return primary;
+  const fallback = BOWLERS.filter(
+    (bw) => !excluded.has(bw.name.toLowerCase()) && !primary.some((p) => p.name === bw.name)
+  );
+  return [...primary, ...fallback].slice(0, 5);
+}
+
+function computeManOfTheMatch(allBatters = [], allBowlerStats = []) {
+  let best = null;
+  allBatters.forEach((b) => {
+    const score = (b.runs || 0) + (b.fours || 0) * 2 + (b.sixes || 0) * 3;
+    if (!best || score > best.score) {
+      best = { name: b.name, score, summary: `${b.runs} (${b.balls})` };
+    }
+  });
+  allBowlerStats.forEach((bw) => {
+    const score = (bw.wickets || 0) * 25 + Math.max(0, 12 - (bw.runs || 0));
+    if (!best || score > best.score) {
+      best = { name: bw.name, score, summary: `${bw.wickets}/${bw.runs}` };
+    }
+  });
+  return best || { name: "MS Dhoni", summary: "Match Impact" };
+}
 
 export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad = [] }) {
   const [mode, setMode] = useState("solo"); // "solo" | "private" | "online"
@@ -13,26 +50,55 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
   const [statusMsg, setStatusMsg] = useState("");
   const qrRef = useRef(null);
 
+  const initialOpponent = TEAMS.find((t) => t !== userTeam) || "MI";
+  const [soloOpponent, setSoloOpponent] = useState(initialOpponent);
+
   // Solo 2-Innings Match State
   const [matchOvers, setMatchOvers] = useState(5);
   const [innings, setInnings] = useState(1);
   const [firstScore, setFirstScore] = useState(0);
+  const [firstWickets, setFirstWickets] = useState(0);
   const [target, setTarget] = useState(0);
   const [runs, setRuns] = useState(0);
   const [wickets, setWickets] = useState(0);
   const [balls, setBalls] = useState(0);
-  const [batters, setBatters] = useState(DEFAULT_BATTERS.map((b) => ({ ...b, runs: 0, balls: 0, fours: 0, sixes: 0, out: false })));
+  const [batters, setBatters] = useState(() =>
+    getTeamBatters(userTeam, mySquad).map((b) => ({ ...b, runs: 0, balls: 0, fours: 0, sixes: 0, out: false }))
+  );
   const [strikerIdx, setStrikerIdx] = useState(0);
   const [nonStrikerIdx, setNonStrikerIdx] = useState(1);
   const [nextIdx, setNextIdx] = useState(2);
-  const [activeBowlerId, setActiveBowlerId] = useState(BOWLERS[0].id);
-  const [lastOverBowlerId, setLastOverBowlerId] = useState(null);
   const [bowlerBalls, setBowlerBalls] = useState({});
+  const [bowlerRuns, setBowlerRuns] = useState({});
+  const [bowlerWickets, setBowlerWickets] = useState({});
+  const [lastOverBowlerId, setLastOverBowlerId] = useState(null);
   const [soloComment, setSoloComment] = useState("1st Innings: Bat and set a target!");
   const [soloOver, setSoloOver] = useState(false);
   const [cooldownSec, setCooldownSec] = useState(0);
-  const [soloRecentBalls, setSoloRecentBalls] = useState([]);
-  const [soloOpponent, setSoloOpponent] = useState("MI");
+  const [currentOverBalls, setCurrentOverBalls] = useState([]);
+  const [firstInningsBatters, setFirstInningsBatters] = useState([]);
+  const [firstInningsBowlers, setFirstInningsBowlers] = useState([]);
+
+  const bowlingTeam = innings === 1 ? soloOpponent : userTeam;
+  const activeBowlersList = getTeamBowlers(
+    bowlingTeam,
+    batters.map((b) => b.name)
+  );
+  const [activeBowlerId, setActiveBowlerId] = useState(() => activeBowlersList[0]?.id || BOWLERS[0].id);
+
+  useEffect(() => {
+    if (!activeBowlersList.some((b) => b.id === activeBowlerId) && activeBowlersList[0]) {
+      setActiveBowlerId(activeBowlersList[0].id);
+    }
+  }, [bowlingTeam, activeBowlersList, activeBowlerId]);
+
+  useEffect(() => {
+    if (innings === 1 && balls === 0 && !soloOver) {
+      setBatters(
+        getTeamBatters(userTeam, mySquad).map((b) => ({ ...b, runs: 0, balls: 0, fours: 0, sixes: 0, out: false }))
+      );
+    }
+  }, [userTeam, mySquad, innings, balls, soloOver]);
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -43,31 +109,37 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
   const maxBalls = matchOvers * 6;
   const maxBowlerOvers = matchOvers === 20 ? 4 : 2;
 
-  function resetSolo() {
-    const lineup = mySquad.length >= 2 ? mySquad.slice(0, 6) : DEFAULT_BATTERS;
+  function resetSolo(nextOpp = soloOpponent) {
+    const lineup = getTeamBatters(userTeam, mySquad);
+    const oppBowlers = getTeamBowlers(nextOpp, lineup.map((b) => b.name));
     setInnings(1);
     setFirstScore(0);
+    setFirstWickets(0);
     setTarget(0);
     setRuns(0);
     setWickets(0);
     setBalls(0);
-    setBatters(lineup.map((b) => ({ name: b.name, role: b.role, runs: 0, balls: 0, fours: 0, sixes: 0, out: false })));
+    setBatters(lineup.map((b) => ({ ...b, runs: 0, balls: 0, fours: 0, sixes: 0, out: false })));
     setStrikerIdx(0);
     setNonStrikerIdx(1);
     setNextIdx(2);
-    setActiveBowlerId(BOWLERS[0].id);
+    setActiveBowlerId(oppBowlers[0]?.id || BOWLERS[0].id);
     setLastOverBowlerId(null);
     setBowlerBalls({});
+    setBowlerRuns({});
+    setBowlerWickets({});
+    setFirstInningsBatters([]);
+    setFirstInningsBowlers([]);
     setSoloOver(false);
     setCooldownSec(0);
-    setSoloRecentBalls([]);
+    setCurrentOverBalls([]);
     setSoloComment("1st Innings: Bat and set a target!");
   }
 
   useEffect(() => {
     fetchSeason(userId).then((s) => {
       if (s && Array.isArray(s.leagueOpponents) && s.seasonRound < 14) {
-        setSoloOpponent(s.leagueOpponents[s.seasonRound] || "MI");
+        setSoloOpponent(s.leagueOpponents[s.seasonRound] || initialOpponent);
       } else if (s?.playoffSemi?.finalTeams) {
         const opp = s.playoffSemi.finalTeams.find((t) => t && t !== userTeam);
         if (opp) setSoloOpponent(opp);
@@ -76,7 +148,7 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
         if (opp) setSoloOpponent(opp);
       }
     }).catch(() => {});
-  }, [userId, userTeam]);
+  }, [userId, userTeam, initialOpponent]);
 
   useEffect(() => {
     socket.on("room_state", (data) => {
@@ -120,9 +192,11 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
     else { if (r < 0.18) out = true; else if (r > 0.85) run = 6; }
 
     const nextBalls = balls + 1;
+    const ballLabel = out ? "W" : String(run);
     setCooldownSec(5);
-    setSoloRecentBalls((prev) => [...prev, out ? "W" : (run === 0 ? "•" : String(run))].slice(-6));
-    const nextBatters = [...batters];
+    setCurrentOverBalls((prev) => (nextBalls % 6 === 1 ? [ballLabel] : [...prev, ballLabel]));
+
+    const nextBatters = batters.map((b) => ({ ...b }));
     nextBatters[strikerIdx].balls += 1;
     let newStriker = strikerIdx;
     let newNonStriker = nonStrikerIdx;
@@ -143,43 +217,77 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
     }
 
     const updatedBowlerBalls = { ...bowlerBalls, [activeBowlerId]: (bowlerBalls[activeBowlerId] || 0) + 1 };
+    const updatedBowlerRuns = { ...bowlerRuns, [activeBowlerId]: (bowlerRuns[activeBowlerId] || 0) + (out ? 0 : run) };
+    const updatedBowlerWickets = { ...bowlerWickets, [activeBowlerId]: (bowlerWickets[activeBowlerId] || 0) + (out ? 1 : 0) };
+
     let nextBowler = activeBowlerId;
     let nextLastBowler = lastOverBowlerId;
     if (nextBalls % 6 === 0 && nextBalls < maxBalls) {
       const t = newStriker; newStriker = newNonStriker; newNonStriker = t;
       nextLastBowler = activeBowlerId;
-      const eligible = BOWLERS.find((b) => b.id !== nextLastBowler && (updatedBowlerBalls[b.id] || 0) < maxBowlerOvers * 6);
+      const eligible = activeBowlersList.find(
+        (b) => b.id !== nextLastBowler && (updatedBowlerBalls[b.id] || 0) < maxBowlerOvers * 6
+      );
       if (eligible) nextBowler = eligible.id;
     }
 
     const innEnded = nextBalls >= maxBalls || nextWkts >= nextBatters.length - 1;
     if (innings === 1 && innEnded) {
+      const oppLineup = getTeamBatters(soloOpponent);
+      const userBowlers = getTeamBowlers(userTeam, oppLineup.map((b) => b.name));
+      const inn1BowlerSummary = activeBowlersList.map((bw) => ({
+        name: bw.name,
+        runs: updatedBowlerRuns[bw.id] || 0,
+        wickets: updatedBowlerWickets[bw.id] || 0
+      }));
+      setFirstInningsBatters(nextBatters);
+      setFirstInningsBowlers(inn1BowlerSummary);
       setFirstScore(nextRuns);
+      setFirstWickets(nextWkts);
       setTarget(nextRuns + 1);
       setInnings(2);
       setRuns(0); setWickets(0); setBalls(0);
-      setBatters(OPP_BATTERS.map((b) => ({ ...b, runs: 0, balls: 0, fours: 0, sixes: 0, out: false })));
+      setCurrentOverBalls([]);
+      setBatters(oppLineup.map((b) => ({ ...b, runs: 0, balls: 0, fours: 0, sixes: 0, out: false })));
       setStrikerIdx(0); setNonStrikerIdx(1); setNextIdx(2);
-      setLastOverBowlerId(null); setBowlerBalls({}); setActiveBowlerId(BOWLERS[0].id);
+      setLastOverBowlerId(null);
+      setBowlerBalls({});
+      setBowlerRuns({});
+      setBowlerWickets({});
+      setActiveBowlerId(userBowlers[0]?.id || BOWLERS[0].id);
       setSoloComment(`1st Innings ended at ${nextRuns}/${nextWkts}! Now BOWL to defend ${nextRuns + 1}.`);
       return;
     }
 
     setBatters(nextBatters); setStrikerIdx(newStriker); setNonStrikerIdx(newNonStriker); setNextIdx(newNext);
     setRuns(nextRuns); setWickets(nextWkts); setBalls(nextBalls);
-    setBowlerBalls(updatedBowlerBalls); setActiveBowlerId(nextBowler); setLastOverBowlerId(nextLastBowler);
+    setBowlerBalls(updatedBowlerBalls);
+    setBowlerRuns(updatedBowlerRuns);
+    setBowlerWickets(updatedBowlerWickets);
+    setActiveBowlerId(nextBowler);
+    setLastOverBowlerId(nextLastBowler);
 
     if (innings === 2 && (nextRuns >= target || innEnded)) {
       const userWon = nextRuns < target;
       setSoloOver(true);
-      setSoloComment(userWon ? `${userTeam} WON by ${firstScore - nextRuns} runs!` : `Opponent chased ${target}!`);
-      submitMatchResult({ userId, opponent: soloOpponent, userWon, nrrDelta: Math.max(0.1, Math.abs(firstScore - nextRuns) / 20) }).catch(() => {});
+      setSoloComment(
+        userWon
+          ? `${userTeam} WON by ${firstScore - nextRuns} run(s)!`
+          : `${soloOpponent} chased ${target} (${nextRuns}/${nextWkts})!`
+      );
+      submitMatchResult({
+        userId,
+        opponent: soloOpponent,
+        userWon,
+        nrrDelta: Math.max(0.1, Math.abs(firstScore - nextRuns) / 20)
+      }).catch(() => {});
     } else {
       setSoloComment(out ? "WICKET!" : `${run} run(s) scored.`);
     }
   }
 
   async function handleCreatePrivateRoom() {
+    setStatusMsg("");
     const created = await createRoom({ hostName: userId || userTeam, guestName: "Friend", matchOvers: 5 });
     setRoomCode(created.code); setRoom(created);
     socket.connect(); socket.emit("join_room", created.code);
@@ -187,6 +295,7 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
 
   async function handleJoinRoom() {
     if (!joinCode.trim()) return;
+    setStatusMsg("");
     try {
       const found = await fetchRoom(joinCode.trim());
       setRoomCode(found.code); setRoom(found);
@@ -195,27 +304,76 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
   }
 
   async function handleFindOnline() {
+    setStatusMsg("");
     const res = await findOnlineMatch({ playerName: userId || userTeam, matchOvers: 5 });
     setRoomCode(res.room.code); setRoom(res.room);
     setStatusMsg(res.matched ? `Matched in ${res.room.code}!` : `Waiting in lobby ${res.room.code}...`);
     socket.connect(); socket.emit("join_room", res.room.code);
   }
 
+  const soloMotm = soloOver
+    ? computeManOfTheMatch(
+        [...firstInningsBatters, ...batters],
+        [
+          ...firstInningsBowlers,
+          ...activeBowlersList.map((bw) => ({
+            name: bw.name,
+            runs: bowlerRuns[bw.id] || 0,
+            wickets: bowlerWickets[bw.id] || 0
+          }))
+        ]
+      )
+    : null;
+
+  const roomMotm = room?.matchOver
+    ? computeManOfTheMatch(room.batters || [], Object.values(room.bowlerStats || {}))
+    : null;
+
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap gap-2">
-        <button onClick={() => setMode("solo")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${mode === "solo" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>1. Solo (vs AI)</button>
-        <button onClick={() => setMode("private")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${mode === "private" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>2. Private Room (Code &amp; QR)</button>
-        <button onClick={() => setMode("online")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${mode === "online" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>3. Online All</button>
+        <button onClick={() => setMode("solo")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "solo" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>1. Solo (vs AI)</button>
+        <button onClick={() => setMode("private")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "private" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>2. Private Room (Code &amp; QR)</button>
+        <button onClick={() => setMode("online")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "online" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>3. Online All</button>
       </div>
 
       {mode === "solo" && (
         <div className="space-y-4">
-          <div className="flex flex-wrap justify-between items-center gap-2 bg-slate-950 border border-slate-800 rounded-xl p-4">
-            <div>
-              <div className="text-xs font-semibold text-indigo-300 mb-0.5">{userTeam} vs {soloOpponent}</div>
-              <div className="text-xl font-extrabold text-emerald-400">{runs}/{wickets} ({Math.floor(balls / 6)}.{balls % 6} / {matchOvers}.0 ov)</div>
-              <div className="text-xs text-slate-300">Striker: {batters[strikerIdx]?.name}* ({batters[strikerIdx]?.runs}) • Bowler: {BOWLERS.find((b) => b.id === activeBowlerId)?.name}</div>
+          {innings === 2 && balls === 0 && !soloOver && (
+            <div className="bg-indigo-950/60 border border-indigo-500/50 rounded-xl p-3.5 text-xs sm:text-sm text-indigo-100 flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-indigo-300">INNINGS BREAK</span>
+              <span>
+                {userTeam} posted <strong>{firstScore}/{firstWickets}</strong> • {soloOpponent} needs <strong>{target}</strong> runs to win
+              </span>
+            </div>
+          )}
+
+          {soloOver && (
+            <div className="bg-emerald-950/50 border border-emerald-500/50 rounded-xl p-4 space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">Match Result</div>
+              <div className="text-base sm:text-lg font-extrabold text-white">{soloComment}</div>
+              <div className="text-xs text-slate-300">
+                {userTeam}: {firstScore}/{firstWickets} • {soloOpponent}: {runs}/{wickets}
+              </div>
+              {soloMotm && (
+                <div className="text-xs font-semibold text-amber-300 pt-1">
+                  🏆 Man of the Match: {soloMotm.name} ({soloMotm.summary})
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-between items-center gap-3 bg-slate-950 border border-slate-800 rounded-xl p-4">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-indigo-300 mb-0.5">
+                {innings === 1 ? `${userTeam} Batting` : `${soloOpponent} Chasing ${target}`} • {userTeam} vs {soloOpponent}
+              </div>
+              <div className="text-xl font-extrabold text-emerald-400">
+                {runs}/{wickets} ({Math.floor(balls / 6)}.{balls % 6} / {matchOvers}.0 ov)
+              </div>
+              <div className="text-xs text-slate-300 truncate">
+                Striker: {batters[strikerIdx]?.name}* ({batters[strikerIdx]?.runs}) • Bowler: {activeBowlersList.find((b) => b.id === activeBowlerId)?.name}
+              </div>
             </div>
             <div className="flex flex-wrap gap-2 items-center">
               <select value={matchOvers} onChange={(e) => { setMatchOvers(Number(e.target.value)); resetSolo(); }} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
@@ -225,10 +383,10 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
               <select
                 value={activeBowlerId}
                 disabled={balls % 6 !== 0 || soloOver}
-                onChange={(e) => setActiveBowlerId(Number(e.target.value))}
-                className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs disabled:opacity-60"
+                onChange={(e) => setActiveBowlerId(e.target.value)}
+                className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs disabled:opacity-60 max-w-full"
               >
-                {BOWLERS.map((bw) => {
+                {activeBowlersList.map((bw) => {
                   const bBalls = bowlerBalls[bw.id] || 0;
                   const maxed = bBalls >= maxBowlerOvers * 6;
                   const consec = balls % 6 === 0 && lastOverBowlerId === bw.id;
@@ -239,99 +397,152 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
                   );
                 })}
               </select>
-              <button onClick={resetSolo} className="text-xs bg-slate-800 px-3 py-1.5 rounded-lg">New Match</button>
+              <button onClick={() => resetSolo()} className="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg cursor-pointer">New Match</button>
             </div>
           </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-amber-300 font-medium">{soloComment}</p>
-            <div className="flex items-center gap-1.5">
-              {soloRecentBalls.map((b, i) => (
-                <span key={i} className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-[11px] font-bold ${b === "W" ? "bg-rose-600 text-white" : b === "6" ? "bg-amber-500 text-slate-950" : b === "4" ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-200"}`}>{b}</span>
-              ))}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] uppercase tracking-wider text-slate-400 mr-1">This Over:</span>
+              {currentOverBalls.length === 0 ? (
+                <span className="text-xs text-slate-500">New over</span>
+              ) : (
+                currentOverBalls.map((b, i) => (
+                  <React.Fragment key={i}>
+                    {i > 0 && <span className="text-slate-600 text-xs">•</span>}
+                    <span className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-[11px] font-bold ${b === "W" ? "bg-rose-600 text-white" : b === "6" ? "bg-amber-500 text-slate-950" : b === "4" ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-200"}`}>{b}</span>
+                  </React.Fragment>
+                ))
+              )}
             </div>
           </div>
+
           <div className="flex flex-wrap items-center gap-2">
             {(innings === 1 ? ["defend", "1", "4", "6"] : ["yorker", "bouncer", "spin", "slower"]).map((act) => (
-              <button key={act} disabled={cooldownSec > 0 || soloOver} onClick={() => playSoloBall(act)} className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white px-4 py-2 rounded-xl text-xs font-semibold uppercase">{act}</button>
+              <button key={act} disabled={cooldownSec > 0 || soloOver} onClick={() => playSoloBall(act)} className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer">{act}</button>
             ))}
-            {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-2">Next ball in {cooldownSec}s...</span>}
+            {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Next ball in {cooldownSec}s...</span>}
           </div>
 
           {/* Full Batting & Bowling Scorecard */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            <table className="w-full text-left text-xs bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
-              <thead>
-                <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="p-2">Batter</th><th className="p-2 text-right">R</th><th className="p-2 text-right">B</th><th className="p-2 text-right">4s</th><th className="p-2 text-right">6s</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {batters.map((b, i) => (
-                  <tr key={b.name}>
-                    <td className="p-2 text-white">{b.name} {i === strikerIdx && !b.out ? "*" : ""}</td>
-                    <td className="p-2 text-right font-bold">{b.runs}</td>
-                    <td className="p-2 text-right text-slate-400">{b.balls}</td>
-                    <td className="p-2 text-right text-slate-400">{b.fours}</td>
-                    <td className="p-2 text-right text-slate-400">{b.sixes}</td>
+            <div className="overflow-x-auto bg-slate-950 border border-slate-800 rounded-xl">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400">
+                    <th className="p-2">Batter ({innings === 1 ? userTeam : soloOpponent})</th>
+                    <th className="p-2 text-right">R</th>
+                    <th className="p-2 text-right">B</th>
+                    <th className="p-2 text-right">4s</th>
+                    <th className="p-2 text-right">6s</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            <table className="w-full text-left text-xs bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
-              <thead>
-                <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="p-2">Bowler</th><th className="p-2 text-right">O</th><th className="p-2 text-right">Max</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {BOWLERS.map((bw) => {
-                  const bb = bowlerBalls[bw.id] || 0;
-                  return (
-                    <tr key={bw.id}>
-                      <td className="p-2 text-white">{bw.name}</td>
-                      <td className="p-2 text-right text-slate-300">{Math.floor(bb / 6)}.{bb % 6}</td>
-                      <td className="p-2 text-right text-slate-400">{maxBowlerOvers} ov</td>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {batters.map((b, i) => (
+                    <tr key={b.name}>
+                      <td className="p-2 text-white whitespace-nowrap">{b.name} {i === strikerIdx && !b.out ? "*" : ""}</td>
+                      <td className="p-2 text-right font-bold">{b.runs}</td>
+                      <td className="p-2 text-right text-slate-400">{b.balls}</td>
+                      <td className="p-2 text-right text-slate-400">{b.fours}</td>
+                      <td className="p-2 text-right text-slate-400">{b.sixes}</td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="overflow-x-auto bg-slate-950 border border-slate-800 rounded-xl">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400">
+                    <th className="p-2">Bowler ({bowlingTeam})</th>
+                    <th className="p-2 text-right">O</th>
+                    <th className="p-2 text-right">R</th>
+                    <th className="p-2 text-right">W</th>
+                    <th className="p-2 text-right">Max</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {activeBowlersList.map((bw) => {
+                    const bb = bowlerBalls[bw.id] || 0;
+                    return (
+                      <tr key={bw.id}>
+                        <td className="p-2 text-white whitespace-nowrap">{bw.name}</td>
+                        <td className="p-2 text-right text-slate-300">{Math.floor(bb / 6)}.{bb % 6}</td>
+                        <td className="p-2 text-right text-slate-300">{bowlerRuns[bw.id] || 0}</td>
+                        <td className="p-2 text-right font-bold text-emerald-400">{bowlerWickets[bw.id] || 0}</td>
+                        <td className="p-2 text-right text-slate-400">{maxBowlerOvers} ov</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
 
       {mode === "private" && (
         <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-950 border border-slate-800 rounded-xl p-4">
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <button onClick={handleCreatePrivateRoom} className="bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">Create Private Room</button>
+          <div className="space-y-2 w-full sm:w-auto">
+            <div className="flex flex-wrap gap-2">
+              <button onClick={handleCreatePrivateRoom} className="bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">Create Private Room</button>
               <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="IPL-XXXX" className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs uppercase w-28" />
-              <button onClick={handleJoinRoom} className="bg-indigo-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">Join</button>
+              <button onClick={handleJoinRoom} className="bg-indigo-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">Join</button>
             </div>
             {roomCode && <div className="text-xs text-amber-300 font-mono">Room Code: {roomCode}</div>}
+            {statusMsg && <div className="text-xs text-rose-400">{statusMsg}</div>}
           </div>
           {roomCode && <div ref={qrRef} className="bg-white p-2 rounded-lg" />}
         </div>
       )}
 
       {mode === "online" && (
-        <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl p-4">
-          <button onClick={handleFindOnline} className="bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-xl">Find Online Match</button>
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-4">
+          <button onClick={handleFindOnline} className="bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">Find Online Match</button>
           <span className="text-xs text-slate-300">{statusMsg || "Pair with any waiting online player."}</span>
         </div>
       )}
 
       {mode !== "solo" && room && (
         <div className="space-y-3 bg-slate-950 border border-slate-800 rounded-xl p-4">
-          <div className="text-lg font-bold text-emerald-400">
-            {room.innings === 1 ? room.hostName : room.guestName}: {room.totalRuns}/{room.totalWickets} ({Math.floor(room.totalBalls / 6)}.{room.totalBalls % 6} ov)
+          {room.innings === 2 && room.totalBalls === 0 && !room.matchOver && (
+            <div className="bg-indigo-950/60 border border-indigo-500/50 rounded-xl p-3 text-xs text-indigo-100">
+              <strong className="text-indigo-300 mr-2">INNINGS BREAK</strong>
+              Target: <strong>{room.targetRuns}</strong> runs
+            </div>
+          )}
+          {room.matchOver && (
+            <div className="bg-emerald-950/50 border border-emerald-500/50 rounded-xl p-3.5 space-y-1">
+              <div className="text-xs font-bold uppercase text-emerald-300">Match Result</div>
+              <div className="text-base font-extrabold text-white">{room.winner} Won!</div>
+              {roomMotm && (
+                <div className="text-xs font-semibold text-amber-300">
+                  🏆 Man of the Match: {roomMotm.name} ({roomMotm.summary})
+                </div>
+              )}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-lg font-bold text-emerald-400">
+              {room.innings === 1 ? room.hostName : room.guestName}: {room.totalRuns}/{room.totalWickets} ({Math.floor(room.totalBalls / 6)}.{room.totalBalls % 6} ov)
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] uppercase tracking-wider text-slate-400 mr-1">This Over:</span>
+              {(room.recentBalls || []).map((b, i) => (
+                <React.Fragment key={i}>
+                  {i > 0 && <span className="text-slate-600 text-xs">•</span>}
+                  <span className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-[11px] font-bold ${b === "W" ? "bg-rose-600 text-white" : b === "6" ? "bg-amber-500 text-slate-950" : b === "4" ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-200"}`}>{b}</span>
+                </React.Fragment>
+              ))}
+            </div>
           </div>
           <p className="text-sm text-slate-200">{room.commentary}</p>
           <div className="flex flex-wrap items-center gap-2">
             {(room.innings === 1 ? ["defend", "1", "4", "6"] : ["yorker", "bouncer", "spin", "slower"]).map((act) => (
-              <button key={act} disabled={cooldownSec > 0 || room.matchOver} onClick={() => socket.emit("play_ball", { code: roomCode, shot: act })} className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-4 py-2 rounded-xl text-xs font-semibold uppercase">{act}</button>
+              <button key={act} disabled={cooldownSec > 0 || room.matchOver} onClick={() => socket.emit("play_ball", { code: roomCode, shot: act })} className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer">{act}</button>
             ))}
-            {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-2">Both players wait: {cooldownSec}s...</span>}
+            {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Both players wait: {cooldownSec}s...</span>}
           </div>
         </div>
       )}

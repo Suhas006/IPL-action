@@ -22,11 +22,12 @@ export default function PointsTable({ userId = "Guest", userTeam, onChangeTeam }
     : TEAMS.map((t) => ({ team: t, played: 0, won: 0, lost: 0, nrr: 0, pts: 0 }));
 
   const playoffs = season?.playoffSemi || {};
+  const leagueDone = (season?.seasonRound || 0) >= 14;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-      <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-        <div className="flex items-center justify-between">
+      <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-white">10-Team IPL Points Table (14 League Matches)</h2>
             <p className="text-xs text-slate-400">Top 4 qualify for Qualifier 1, Eliminator, Qualifier 2 &amp; Final.</p>
@@ -36,32 +37,39 @@ export default function PointsTable({ userId = "Guest", userTeam, onChangeTeam }
           </select>
         </div>
 
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-slate-800 text-slate-400 uppercase">
-              <th className="py-2">#</th>
-              <th className="py-2">Team</th>
-              <th className="py-2 text-right">P</th>
-              <th className="py-2 text-right">W</th>
-              <th className="py-2 text-right">L</th>
-              <th className="py-2 text-right">NRR</th>
-              <th className="py-2 text-right">Pts</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800/60">
-            {rows.map((s, idx) => (
-              <tr key={s.team} className={s.team === userTeam ? "bg-indigo-500/15" : ""}>
-                <td className={`py-2 font-semibold ${idx < 4 ? "text-emerald-400" : "text-slate-500"}`}>{idx + 1}</td>
-                <td className="py-2 font-bold text-white">{s.team} {idx < 4 && <span className="text-[10px] text-emerald-400 ml-1">Q</span>}</td>
-                <td className="py-2 text-right">{s.played}</td>
-                <td className="py-2 text-right">{s.won}</td>
-                <td className="py-2 text-right">{s.lost}</td>
-                <td className="py-2 text-right">{s.nrr >= 0 ? "+" : ""}{Number(s.nrr).toFixed(2)}</td>
-                <td className="py-2 text-right font-bold">{s.pts}</td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs min-w-[340px]">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 uppercase">
+                <th className="py-2">#</th>
+                <th className="py-2">Team</th>
+                <th className="py-2 text-right">P</th>
+                <th className="py-2 text-right">W</th>
+                <th className="py-2 text-right">L</th>
+                <th className="py-2 text-right">NRR</th>
+                <th className="py-2 text-right">Pts</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {rows.map((s, idx) => {
+                const showQualified = idx < 4 && (s.played > 0 || leagueDone);
+                return (
+                  <tr key={s.team} className={s.team === userTeam ? "bg-indigo-500/15" : ""}>
+                    <td className={`py-2 font-semibold ${showQualified ? "text-emerald-400" : "text-slate-500"}`}>{idx + 1}</td>
+                    <td className="py-2 font-bold text-white whitespace-nowrap">
+                      {s.team} {showQualified && <span className="text-[10px] text-emerald-400 ml-1">Q</span>}
+                    </td>
+                    <td className="py-2 text-right">{s.played}</td>
+                    <td className="py-2 text-right">{s.won}</td>
+                    <td className="py-2 text-right">{s.lost}</td>
+                    <td className="py-2 text-right">{s.nrr >= 0 ? "+" : ""}{Number(s.nrr).toFixed(2)}</td>
+                    <td className="py-2 text-right font-bold">{s.pts}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 text-xs">

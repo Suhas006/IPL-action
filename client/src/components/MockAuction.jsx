@@ -38,11 +38,11 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
   const yearPool = allPlayers.filter((p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear));
 
   function toggleRetain(id) {
-    if (retainedIds.includes(id)) {
-      setRetainedIds(retainedIds.filter((x) => x !== id));
-    } else if (retainedIds.length < maxRetentions) {
-      setRetainedIds([...retainedIds, id]);
-    }
+    setRetainedIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length < maxRetentions) return [...prev, id];
+      return prev;
+    });
   }
 
   function startAuction() {
@@ -56,6 +56,39 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
     setAiSoldIds([]);
     setLot(null);
     setPhase("live");
+  }
+
+  function autoCompleteAuction() {
+    const baseSquad =
+      phase === "setup"
+        ? yearPool
+            .filter((p) => retainedIds.includes(p.id))
+            .map((p, idx) => ({ ...p, paid: RETENTION_SLABS[idx] || 4, retained: true }))
+        : [...mySquad];
+    let remainingPurse =
+      phase === "setup" ? +(maxPurse - retentionCost).toFixed(1) : purse;
+
+    const takenIds = new Set([...baseSquad.map((p) => p.id), ...aiSoldIds]);
+    const pool = yearPool.filter((p) => !takenIds.has(p.id));
+    const targetSize = 15;
+
+    for (const p of pool) {
+      if (baseSquad.length >= targetSize || baseSquad.length >= 25) break;
+      const cost = Number(p.price) || 2.0;
+      if (remainingPurse >= cost) {
+        baseSquad.push({ ...p, paid: cost, retained: false });
+        remainingPurse = +(remainingPurse - cost).toFixed(1);
+        takenIds.add(p.id);
+      }
+    }
+
+    const aiIds = yearPool.filter((p) => !takenIds.has(p.id)).map((p) => p.id);
+    setMySquad(baseSquad);
+    setPurse(remainingPurse);
+    setAiSoldIds((prev) => [...prev, ...aiIds]);
+    setLot(null);
+    setPhase("live");
+    if (onProceedToMatch) onProceedToMatch();
   }
 
   function startLot(player) {
@@ -154,9 +187,14 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
           </div>
         </div>
 
-        <button onClick={startAuction} className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 rounded-xl text-sm">
-          Start {auctionYear} {auctionType === "mega" ? "Mega" : "Mini"} Auction
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button onClick={startAuction} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 rounded-xl text-sm cursor-pointer">
+            Start {auctionYear} {auctionType === "mega" ? "Mega" : "Mini"} Auction
+          </button>
+          <button onClick={autoCompleteAuction} className="sm:w-auto bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-5 py-3 rounded-xl text-sm cursor-pointer">
+            Auto-Complete Auction →
+          </button>
+        </div>
       </div>
     );
   }
@@ -179,13 +217,16 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
           <h2 className="text-base font-bold text-white">IPL {auctionYear} {auctionType === "mega" ? "Mega" : "Mini"} Auction</h2>
           <div className="text-xs text-emerald-400 font-semibold">Purse Left: ₹{purse.toFixed(1)} Cr • Squad: {mySquad.length}</div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button onClick={autoCompleteAuction} className="text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg cursor-pointer">
+            Auto-Complete Auction
+          </button>
           {onProceedToMatch && (
-            <button onClick={onProceedToMatch} className="text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg">
+            <button onClick={onProceedToMatch} className="text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg cursor-pointer">
               Play Matches with Squad →
             </button>
           )}
-          <button onClick={() => setPhase("setup")} className="text-xs bg-slate-800 px-3 py-1.5 rounded-lg">Back to Setup</button>
+          <button onClick={() => setPhase("setup")} className="text-xs bg-slate-800 px-3 py-1.5 rounded-lg cursor-pointer">Back to Setup</button>
         </div>
       </div>
 
@@ -196,7 +237,7 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
               <span className="text-[10px] uppercase tracking-wider text-indigo-300 font-semibold">On the Auction Block</span>
               <h3 className="text-lg font-bold text-white">{lot.player.name}</h3>
               <div className="text-xs text-slate-300">{lot.player.country} • {lot.player.role} ({lot.player.style}) • Team: {lot.player.team} • Active: {lot.player.fromYear || 2008}–{lot.player.toYear || 2026}</div>
-              <div className="text-xs text-amber-300 mt-1">{lot.player.highlight}</div>
+              {lot.player.highlight && <div className="text-xs text-amber-300 mt-1">{lot.player.highlight}</div>}
             </div>
             <div className="text-right">
               <div className="text-xl font-extrabold text-emerald-400">₹{lot.currentBid.toFixed(1)} Cr</div>
@@ -217,8 +258,8 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-semibold uppercase text-slate-400">All Registered Players ({available.length} shown)</div>
-          <div className="flex gap-2">
-            <input value={auctionSearch} onChange={(e) => setAuctionSearch(e.target.value)} placeholder="Search name or country..." className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs" />
+          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+            <input value={auctionSearch} onChange={(e) => setAuctionSearch(e.target.value)} placeholder="Search name or country..." className="flex-1 sm:flex-initial min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs" />
             <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
               <option value="ALL">All Teams</option>
               {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -230,7 +271,9 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
             <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3">
               <div className="min-w-0">
                 <div className="text-xs font-bold text-white truncate">{p.name} ({p.country})</div>
-                <div className="text-[11px] text-slate-400 truncate">{p.role} • Base ₹{p.price.toFixed(1)} Cr • {p.highlight}</div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {p.role} • Base ₹{Number(p.price || 2).toFixed(1)} Cr{p.highlight ? ` • ${p.highlight}` : ""}
+                </div>
               </div>
               <button onClick={() => startLot(p)} className="bg-emerald-600 text-white text-xs px-3 py-1.5 rounded-lg shrink-0">Bid</button>
             </div>

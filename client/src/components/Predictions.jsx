@@ -11,23 +11,36 @@ export default function Predictions({ username = "Guest", userId = "" }) {
   const [bowler, setBowler] = useState("Jasprit Bumrah");
   const [mom, setMom] = useState("MS Dhoni");
   const [margin, setMargin] = useState("15+ runs");
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState(null);
 
   useEffect(() => {
     fetchPredictions().then(setList).catch(() => {});
   }, []);
 
   async function handleSubmit() {
-    const saved = await postPrediction({
-      userId,
-      friend: username || "Guest",
-      fixture: `${teamA} vs ${teamB}`,
-      winner,
-      scorer,
-      bowler,
-      mom,
-      margin
-    });
-    setList((prev) => [saved, ...prev]);
+    if (saving) return;
+    setSaving(true);
+    setToast(null);
+    try {
+      const saved = await postPrediction({
+        userId,
+        friend: username || "Guest",
+        fixture: `${teamA} vs ${teamB}`,
+        winner,
+        scorer,
+        bowler,
+        mom,
+        margin
+      });
+      setList((prev) => [saved, ...prev]);
+      setToast({ type: "success", text: "Prediction saved!" });
+      setTimeout(() => setToast(null), 3000);
+    } catch (err) {
+      setToast({ type: "error", text: "Failed to save prediction. Please try again." });
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -56,7 +69,24 @@ export default function Predictions({ username = "Guest", userId = "" }) {
           {PLAYERS.map((p) => <option key={p.id} value={p.name}>Man of the Match: {p.name}</option>)}
         </select>
         <input value={margin} onChange={(e) => setMargin(e.target.value)} placeholder="Winning Margin (e.g. 15+ runs)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
-        <button onClick={handleSubmit} className="w-full bg-indigo-600 text-white text-xs font-semibold py-2.5 rounded-xl">Lock Detailed Prediction</button>
+        <button
+          onClick={handleSubmit}
+          disabled={saving}
+          className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold py-2.5 rounded-xl cursor-pointer transition"
+        >
+          {saving ? "Saving..." : "Lock Detailed Prediction"}
+        </button>
+        {toast && (
+          <div
+            className={`text-xs font-semibold px-3 py-2 rounded-lg border ${
+              toast.type === "success"
+                ? "bg-emerald-950/60 border-emerald-500/40 text-emerald-300"
+                : "bg-rose-950/60 border-rose-500/40 text-rose-300"
+            }`}
+          >
+            {toast.text}
+          </div>
+        )}
       </div>
 
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">

@@ -9,6 +9,179 @@ export const BOWLERS = [
   { id: 12, name: "Yuzvendra Chahal", style: "Leg-Spin" }
 ];
 
+export const TEAM_ROSTERS = {
+  CSK: {
+    batters: [
+      { name: "Ruturaj Gaikwad", role: "Batter" },
+      { name: "Devon Conway", role: "Batter" },
+      { name: "Rachin Ravindra", role: "All-Rounder" },
+      { name: "Shivam Dube", role: "All-Rounder" },
+      { name: "MS Dhoni", role: "WK-Batter" },
+      { name: "Ravindra Jadeja", role: "All-Rounder" }
+    ],
+    bowlers: [
+      { id: "csk-1", name: "Matheesha Pathirana", style: "Right-arm Fast" },
+      { id: "csk-2", name: "Noor Ahmad", style: "Left-arm Wrist-Spin" },
+      { id: "csk-3", name: "Khaleel Ahmed", style: "Left-arm Fast" },
+      { id: "csk-4", name: "Ravichandran Ashwin", style: "Off-Spin" },
+      { id: "csk-5", name: "Tushar Deshpande", style: "Right-arm Medium" }
+    ]
+  },
+  MI: {
+    batters: [
+      { name: "Rohit Sharma", role: "Batter" },
+      { name: "Ryan Rickelton", role: "WK-Batter" },
+      { name: "Suryakumar Yadav", role: "Batter" },
+      { name: "Tilak Varma", role: "Batter" },
+      { name: "Hardik Pandya", role: "All-Rounder" },
+      { name: "Naman Dhir", role: "All-Rounder" }
+    ],
+    bowlers: [
+      { id: "mi-1", name: "Jasprit Bumrah", style: "Right-arm Fast" },
+      { id: "mi-2", name: "Trent Boult", style: "Left-arm Fast" },
+      { id: "mi-3", name: "Deepak Chahar", style: "Right-arm Swing" },
+      { id: "mi-4", name: "Mitchell Santner", style: "Left-arm Spin" },
+      { id: "mi-5", name: "Karn Sharma", style: "Leg-Spin" }
+    ]
+  },
+  RCB: {
+    batters: [
+      { name: "Virat Kohli", role: "Batter" },
+      { name: "Phil Salt", role: "WK-Batter" },
+      { name: "Rajat Patidar", role: "Batter" },
+      { name: "Liam Livingstone", role: "All-Rounder" },
+      { name: "Jitesh Sharma", role: "WK-Batter" },
+      { name: "Tim David", role: "Batter" }
+    ],
+    bowlers: [
+      { id: "rcb-1", name: "Josh Hazlewood", style: "Right-arm Fast" },
+      { id: "rcb-2", name: "Bhuvneshwar Kumar", style: "Right-arm Swing" },
+      { id: "rcb-3", name: "Yash Dayal", style: "Left-arm Fast" },
+      { id: "rcb-4", name: "Krunal Pandya", style: "Left-arm Spin" },
+      { id: "rcb-5", name: "Suyash Sharma", style: "Leg-Spin" }
+    ]
+  },
+  KKR: {
+    batters: [
+      { name: "Sunil Narine", role: "All-Rounder" },
+      { name: "Quinton de Kock", role: "WK-Batter" },
+      { name: "Ajinkya Rahane", role: "Batter" },
+      { name: "Venkatesh Iyer", role: "All-Rounder" },
+      { name: "Rinku Singh", role: "Batter" },
+      { name: "Andre Russell", role: "All-Rounder" }
+    ],
+    bowlers: [
+      { id: "kkr-1", name: "Varun Chakaravarthy", style: "Mystery Spin" },
+      { id: "kkr-2", name: "Harshit Rana", style: "Right-arm Fast" },
+      { id: "kkr-3", name: "Vaibhav Arora", style: "Right-arm Swing" },
+      { id: "kkr-4", name: "Spencer Johnson", style: "Left-arm Fast" },
+      { id: "kkr-5", name: "Anrich Nortje", style: "Express Pace" }
+    ]
+  },
+  SRH: {
+    batters: [
+      { name: "Travis Head", role: "Batter" },
+      { name: "Abhishek Sharma", role: "All-Rounder" },
+      { name: "Ishan Kishan", role: "WK-Batter" },
+      { name: "Nitish Kumar Reddy", role: "All-Rounder" },
+      { name: "Heinrich Klaasen", role: "WK-Batter" },
+      { name: "Abhinav Manohar", role: "Batter" }
+    ],
+    bowlers: [
+      { id: "srh-1", name: "Pat Cummins", style: "Right-arm Fast" },
+      { id: "srh-2", name: "Mohammed Shami", style: "Right-arm Seam" },
+      { id: "srh-3", name: "Harshal Patel", style: "Death Pace" },
+      { id: "srh-4", name: "Rahul Chahar", style: "Leg-Spin" },
+      { id: "srh-5", name: "Adam Zampa", style: "Leg-Spin" }
+    ]
+  },
+  RR: {
+    batters: [
+      { name: "Yashasvi Jaiswal", role: "Batter" },
+      { name: "Sanju Samson", role: "WK-Batter" },
+      { name: "Nitish Rana", role: "Batter" },
+      { name: "Riyan Parag", role: "All-Rounder" },
+      { name: "Dhruv Jurel", role: "WK-Batter" },
+      { name: "Shimron Hetmyer", role: "Batter" }
+    ],
+    bowlers: [
+      { id: "rr-1", name: "Jofra Archer", style: "Right-arm Fast" },
+      { id: "rr-2", name: "Sandeep Sharma", style: "Right-arm Swing" },
+      { id: "rr-3", name: "Wanindu Hasaranga", style: "Leg-Spin" },
+      { id: "rr-4", name: "Maheesh Theekshana", style: "Mystery Spin" },
+      { id: "rr-5", name: "Tushar Deshpande", style: "Right-arm Fast" }
+    ]
+  },
+  DC: {
+    batters: [
+      { name: "KL Rahul", role: "WK-Batter" },
+      { name: "Faf du Plessis", role: "Batter" },
+      { name: "Abishek Porel", role: "WK-Batter" },
+      { name: "Tristan Stubbs", role: "Batter" },
+      { name: "Axar Patel", role: "All-Rounder" },
+      { name: "Ashutosh Sharma", role: "Batter" }
+    ],
+    bowlers: [
+      { id: "dc-1", name: "Mitchell Starc", style: "Left-arm Fast" },
+      { id: "dc-2", name: "Kuldeep Yadav", style: "Left-arm Wrist-Spin" },
+      { id: "dc-3", name: "T Natarajan", style: "Left-arm Yorks" },
+      { id: "dc-4", name: "Mukesh Kumar", style: "Right-arm Seam" },
+      { id: "dc-5", name: "Mohit Sharma", style: "Right-arm Medium" }
+    ]
+  },
+  PBKS: {
+    batters: [
+      { name: "Prabhsimran Singh", role: "WK-Batter" },
+      { name: "Priyansh Arya", role: "Batter" },
+      { name: "Shreyas Iyer", role: "Batter" },
+      { name: "Marcus Stoinis", role: "All-Rounder" },
+      { name: "Glenn Maxwell", role: "All-Rounder" },
+      { name: "Shashank Singh", role: "Batter" }
+    ],
+    bowlers: [
+      { id: "pbks-1", name: "Arshdeep Singh", style: "Left-arm Fast" },
+      { id: "pbks-2", name: "Yuzvendra Chahal", style: "Leg-Spin" },
+      { id: "pbks-3", name: "Marco Jansen", style: "Left-arm Pace" },
+      { id: "pbks-4", name: "Lockie Ferguson", style: "Express Pace" },
+      { id: "pbks-5", name: "Harpreet Brar", style: "Left-arm Spin" }
+    ]
+  },
+  GT: {
+    batters: [
+      { name: "Shubman Gill", role: "Batter" },
+      { name: "Sai Sudharsan", role: "Batter" },
+      { name: "Jos Buttler", role: "WK-Batter" },
+      { name: "Washington Sundar", role: "All-Rounder" },
+      { name: "Shahrukh Khan", role: "Batter" },
+      { name: "Rahul Tewatia", role: "All-Rounder" }
+    ],
+    bowlers: [
+      { id: "gt-1", name: "Rashid Khan", style: "Leg-Spin" },
+      { id: "gt-2", name: "Kagiso Rabada", style: "Right-arm Fast" },
+      { id: "gt-3", name: "Mohammed Siraj", style: "Right-arm Fast" },
+      { id: "gt-4", name: "Prasidh Krishna", style: "Right-arm Fast" },
+      { id: "gt-5", name: "R Sai Kishore", style: "Left-arm Spin" }
+    ]
+  },
+  LSG: {
+    batters: [
+      { name: "Mitchell Marsh", role: "All-Rounder" },
+      { name: "Aiden Markram", role: "Batter" },
+      { name: "Nicholas Pooran", role: "WK-Batter" },
+      { name: "Rishabh Pant", role: "WK-Batter" },
+      { name: "David Miller", role: "Batter" },
+      { name: "Ayush Badoni", role: "Batter" }
+    ],
+    bowlers: [
+      { id: "lsg-1", name: "Mayank Yadav", style: "Express Pace" },
+      { id: "lsg-2", name: "Avesh Khan", style: "Right-arm Fast" },
+      { id: "lsg-3", name: "Ravi Bishnoi", style: "Leg-Spin" },
+      { id: "lsg-4", name: "Mohsin Khan", style: "Left-arm Fast" },
+      { id: "lsg-5", name: "Akash Deep", style: "Right-arm Seam" }
+    ]
+  }
+};
+
 export const PLAYERS = [
   { id: 1, name: "Virat Kohli", country: "India", role: "Batter", style: "Right-hand Bat", team: "RCB", fromYear: 2008, toYear: 2026, price: 2.0, highlight: "9,203+ IPL runs • 8 Centuries • 973 in 2016", clues: ["Country: India • Top-order Batter", "Played for RCB since 2008", "All-time leading IPL run-scorer (9,203+ runs)"] },
   { id: 2, name: "Jasprit Bumrah", country: "India", role: "Bowler", style: "Right-arm Fast", team: "MI", fromYear: 2013, toYear: 2026, price: 2.0, highlight: "Best: 5/10 vs KKR • 187+ MI wickets", clues: ["Country: India • Fast Bowler", "Mumbai Indians pace spearhead since 2013", "Best figures 5/10 vs KKR and 27 wickets in 2020"] },

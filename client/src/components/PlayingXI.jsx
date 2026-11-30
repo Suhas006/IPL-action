@@ -61,8 +61,8 @@ export default function PlayingXI({ userTeam }) {
   }
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-bold">{team} Playing XI ({lineupIds.length}/11)</h2>
         <select value={team} onChange={(e) => setTeam(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs">
           {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}

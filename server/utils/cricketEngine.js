@@ -11,7 +11,7 @@ const DEFAULT_BATTERS = [
   { name: "Rohit Sharma", role: "Batter" },
   { name: "Suryakumar Yadav", role: "Batter" },
   { name: "MS Dhoni", role: "WK-Batter" },
-  { name: "Ravindra Jadeja", role: "All-Rounder" },
+  { name: "KL Rahul", role: "WK-Batter" },
   { name: "Andre Russell", role: "All-Rounder" }
 ];
 
@@ -94,11 +94,17 @@ function applyBallToRoom(room, action) {
   striker.balls += 1;
   bowler.balls += 1;
 
+  const ballLabel = outcome.isWicket ? "W" : (outcome.runs === 0 ? "0" : String(outcome.runs));
+  if (room.totalBalls % 6 === 1) {
+    room.recentBalls = [ballLabel];
+  } else {
+    room.recentBalls.push(ballLabel);
+  }
+
   if (outcome.isWicket) {
     room.totalWickets += 1;
     striker.out = true;
     bowler.wickets += 1;
-    room.recentBalls.push("W");
     if (room.nextBatterIdx < room.batters.length) {
       room.strikerIdx = room.nextBatterIdx;
       room.nextBatterIdx += 1;
@@ -109,7 +115,6 @@ function applyBallToRoom(room, action) {
     bowler.runs += outcome.runs;
     if (outcome.runs === 4) striker.fours += 1;
     if (outcome.runs === 6) striker.sixes += 1;
-    room.recentBalls.push(outcome.runs === 0 ? "•" : String(outcome.runs));
     if (outcome.runs % 2 === 1) {
       const tmp = room.strikerIdx;
       room.strikerIdx = room.nonStrikerIdx;

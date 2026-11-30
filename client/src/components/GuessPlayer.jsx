@@ -18,15 +18,15 @@ export default function GuessPlayer() {
   }
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
       <h2 className="text-base font-bold">Guess the IPL Player (Clue {clues}/{current.clues.length})</h2>
       <div className="space-y-1.5">
         {current.clues.slice(0, clues).map((c, i) => (
           <div key={i} className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200">{c}</div>
         ))}
       </div>
-      <div className="flex gap-2">
-        <input value={guess} onChange={(e) => setGuess(e.target.value)} placeholder="Type player name" className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs flex-1" />
+      <div className="flex flex-wrap gap-2">
+        <input value={guess} onChange={(e) => setGuess(e.target.value)} placeholder="Type player name" className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs flex-1 min-w-0" />
         <button onClick={check} className="bg-emerald-600 text-white text-xs px-3 py-1.5 rounded-lg">Guess</button>
       </div>
       {feedback && <div className="text-xs font-semibold text-amber-300">{feedback}</div>}
