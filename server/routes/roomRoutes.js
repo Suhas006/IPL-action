@@ -36,6 +36,11 @@ router.post("/", async (req, res) => {
 router.post("/matchmake", async (req, res) => {
   try {
     const { playerName = "Online Player", matchOvers = 5 } = req.body;
+    const staleBefore = new Date(Date.now() - 120000);
+    await Room.updateMany(
+      { isPublic: true, status: "waiting", createdAt: { $lt: staleBefore } },
+      { $set: { status: "finished" } }
+    );
     let room = await Room.findOne({ isPublic: true, status: "waiting", matchOver: false }).sort({ createdAt: 1 });
     if (room) {
       room.guestName = playerName;

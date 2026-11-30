@@ -1,9 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  createRoom,
-  fetchRoom,
   fetchSeason,
-  findOnlineMatch,
   simulateRemainingLeague,
   socket,
   startNewSeason,
@@ -140,14 +137,27 @@ function getNextMatchInfo(season, userTeam) {
   return null;
 }
 
-export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad = [], onOpenTable }) {
+export default function MatchArena({ userId = "Guest", userTeam = "CSK", onChangeTeam, mySquad = [], onOpenTable }) {
   const [mode, setMode] = useState("solo"); // "solo" | "private" | "online"
-  const [roomCode, setRoomCode] = useState("");
+
+  // Private QR Room State (strictly isolated from Online All)
+  const [privateCode, setPrivateCode] = useState("");
   const [joinCode, setJoinCode] = useState("");
-  const [room, setRoom] = useState(null);
-  const [myRoomRole, setMyRoomRole] = useState("host");
-  const [statusMsg, setStatusMsg] = useState("");
+  const [privateRoom, setPrivateRoom] = useState(null);
+  const [privateRole, setPrivateRole] = useState("host");
+  const [privateStatus, setPrivateStatus] = useState("");
+  const [privateCooldown, setPrivateCooldown] = useState(0);
+  const [copiedLink, setCopiedLink] = useState(false);
   const qrRef = useRef(null);
+
+  // Online All State (strictly isolated from Private Room)
+  const [onlineCode, setOnlineCode] = useState("");
+  const [onlineRoom, setOnlineRoom] = useState(null);
+  const [onlineRole, setOnlineRole] = useState("host");
+  const [onlineSearching, setOnlineSearching] = useState(false);
+  const [onlineStatus, setOnlineStatus] = useState("");
+  const [onlineCooldown, setOnlineCooldown] = useState(0);
+  const [onlineTossTimer, setOnlineTossTimer] = useState(20);
 
   const initialOpponent = TEAMS.find((t) => t !== userTeam) || "MI";
   const [soloOpponent, setSoloOpponent] = useState(initialOpponent);
@@ -158,7 +168,6 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
   const [tossStage, setTossStage] = useState("call"); // "call" | "flipping" | "choose" | "result" | "done"
   const [tossCall, setTossCall] = useState("Heads");
   const [coinResult, setCoinResult] = useState("Heads");
-  const [tossWinner, setTossWinner] = useState("user"); // "user" | "ai"
   const [tossSummary, setTossSummary] = useState("");
   const [userBatsFirst, setUserBatsFirst] = useState(true);
 
@@ -216,6 +225,44 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
     const t = setTimeout(() => setCooldownSec((c) => Math.max(0, c - 1)), 1000);
     return () => clearTimeout(t);
   }, [cooldownSec, soloOver]);
+
+  useEffect(() => {
+    if (privateCooldown <= 0) return;
+    const t = setTimeout(() => setPrivateCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [privateCooldown]);
+
+  useEffect(() => {
+    if (onlineCooldown <= 0) return;
+    const t = setTimeout(() => setOnlineCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [onlineCooldown]);
+
+  // 20s toss/turn timeout for Online All
+  useEffect(() => {
+    if (!onlineRoom || onlineRoom.matchOver || onlineRoom.tossStatus === "done") {
+      setOnlineTossTimer(20);
+      return;
+    }
+    setOnlineTossTimer(20);
+    const interval = setInterval(() => {
+      setOnlineTossTimer((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          if (onlineRoom.tossStatus === "pending" && onlineRole === "host") {
+            socket.emit("call_toss", { code: onlineRoom.code, call: "Heads" });
+          } else if (onlineRoom.tossStatus === "deciding" && onlineRole === onlineRoom.tossWinnerRole) {
+            socket.emit("choose_bat_bowl", { code: onlineRoom.code, choice: "bat" });
+          } else {
+            setOnlineStatus("Opponent timed out on toss. You can leave or wait.");
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [onlineRoom?.code, onlineRoom?.tossStatus, onlineRoom?.matchOver, onlineRole]);
 
   const maxBalls = matchOvers * 6;
   const maxBowlerOvers = matchOvers === 20 ? 4 : 2;
@@ -275,12 +322,10 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
       const coin = Math.random() < 0.5 ? "Heads" : "Tails";
       setCoinResult(coin);
       if (coin === call) {
-        setTossWinner("user");
         setTossStage("choose");
       } else {
         const aiChoice = Math.random() < 0.65 ? "bowl" : "bat";
         const batsFirst = aiChoice === "bowl";
-        setTossWinner("ai");
         setUserBatsFirst(batsFirst);
         setTossSummary(`${soloOpponent} won the toss and elected to ${aiChoice} first`);
         configureInnings1Lineup(batsFirst, soloOpponent);
@@ -306,33 +351,101 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
     }).catch(() => {});
   }, [userId, userTeam]);
 
+  // Unified Socket.IO listeners routed cleanly by room.isPublic
   useEffect(() => {
-    socket.on("room_state", (data) => {
-      setRoom(data);
+    function applyRoomUpdate(data) {
+      if (!data) return;
       const rem = data.matchOver ? 0 : Math.max(0, Math.ceil(((data.nextBallAt || 0) - Date.now()) / 1000));
-      setCooldownSec(rem);
-    });
+      if (data.isPublic) {
+        setOnlineRoom(data);
+        setOnlineCode(data.code);
+        setOnlineSearching(false);
+        setOnlineCooldown(rem);
+      } else {
+        setPrivateRoom(data);
+        setPrivateCode(data.code);
+        setPrivateCooldown(rem);
+      }
+    }
+
+    function onRoomCreated({ room: r, role }) {
+      setPrivateRole(role || "host");
+      setPrivateCode(r.code);
+      setPrivateRoom(r);
+      setPrivateStatus("Waiting for friend to join...");
+    }
+
+    function onOnlineMatched({ role, room: r }) {
+      setOnlineRole(role || "host");
+      setOnlineCode(r.code);
+      setOnlineRoom(r);
+      setOnlineSearching(false);
+      setOnlineStatus(`Matched with ${role === "host" ? r.guestName : r.hostName}!`);
+    }
+
+    function onOnlineQueued() {
+      setOnlineSearching(true);
+      setOnlineStatus("Searching for an online opponent...");
+    }
+
+    function onOpponentLeft({ code, message }) {
+      setPrivateRoom((prev) => {
+        if (prev && prev.code === code) {
+          setPrivateStatus(message || "Friend left the room.");
+          return null;
+        }
+        return prev;
+      });
+      setOnlineRoom((prev) => {
+        if (prev && prev.code === code) {
+          setOnlineStatus(message || "Opponent disconnected.");
+          return null;
+        }
+        return prev;
+      });
+    }
+
+    function onRoomError({ message }) {
+      setPrivateStatus(message || "Room error.");
+      setOnlineStatus(message || "Matchmaking error.");
+      setOnlineSearching(false);
+    }
+
+    socket.on("room_created", onRoomCreated);
+    socket.on("room_update", applyRoomUpdate);
+    socket.on("toss_result", applyRoomUpdate);
+    socket.on("online_matched", onOnlineMatched);
+    socket.on("online_queued", onOnlineQueued);
+    socket.on("opponent_left", onOpponentLeft);
+    socket.on("room_error", onRoomError);
+
     const params = new URLSearchParams(window.location.search);
     const urlRoom = params.get("room");
     if (urlRoom) {
+      const clean = urlRoom.toUpperCase();
       setMode("private");
-      setMyRoomRole("guest");
-      setJoinCode(urlRoom.toUpperCase());
-      fetchRoom(urlRoom).then((found) => {
-        setRoomCode(found.code);
-        setRoom(found);
-        socket.connect();
-        socket.emit("join_room", found.code);
-      }).catch(() => {});
+      setPrivateRole("guest");
+      setJoinCode(clean);
+      socket.connect();
+      socket.emit("join_room", { code: clean, playerName: userTeam || userId });
     }
-    return () => socket.off("room_state");
-  }, []);
+
+    return () => {
+      socket.off("room_created", onRoomCreated);
+      socket.off("room_update", applyRoomUpdate);
+      socket.off("toss_result", applyRoomUpdate);
+      socket.off("online_matched", onOnlineMatched);
+      socket.off("online_queued", onOnlineQueued);
+      socket.off("opponent_left", onOpponentLeft);
+      socket.off("room_error", onRoomError);
+    };
+  }, [userId, userTeam]);
 
   useEffect(() => {
-    if (mode !== "private" || !roomCode || !qrRef.current || typeof window.QRCode === "undefined") return;
+    if (mode !== "private" || !privateCode || !qrRef.current || typeof window.QRCode === "undefined") return;
     qrRef.current.innerHTML = "";
-    new window.QRCode(qrRef.current, { text: `${window.location.origin}?room=${roomCode}`, width: 120, height: 120 });
-  }, [mode, roomCode]);
+    new window.QRCode(qrRef.current, { text: `${window.location.origin}?room=${privateCode}`, width: 120, height: 120 });
+  }, [mode, privateCode, privateRoom?.status]);
 
   function playSoloBall(action) {
     if (soloOver || cooldownSec > 0 || tossStage !== "done") return;
@@ -492,32 +605,73 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
     resetSolo(initialOpponent);
   }
 
-  async function handleCreatePrivateRoom() {
-    setStatusMsg("");
-    setMyRoomRole("host");
-    const created = await createRoom({ hostName: userId || userTeam, guestName: "Friend", matchOvers: 5 });
-    setRoomCode(created.code); setRoom(created);
-    socket.connect(); socket.emit("join_room", created.code);
-  }
-
-  async function handleJoinRoom() {
-    if (!joinCode.trim()) return;
-    setStatusMsg("");
+  async function handleTeamSelect(newTeam) {
+    if (onChangeTeam) onChangeTeam(newTeam);
     try {
-      const found = await fetchRoom(joinCode.trim());
-      setMyRoomRole("guest");
-      setRoomCode(found.code); setRoom(found);
-      socket.connect(); socket.emit("join_room", found.code);
-    } catch (e) { setStatusMsg("Room not found."); }
+      const fresh = await startNewSeason(newTeam, userId);
+      if (fresh && fresh.standings) {
+        setSeason(fresh);
+        const next = getNextMatchInfo(fresh, newTeam);
+        resetSolo(next?.opponent || TEAMS.find((t) => t !== newTeam) || "MI");
+        return;
+      }
+    } catch (e) {}
+    resetSolo(TEAMS.find((t) => t !== newTeam) || "MI");
   }
 
-  async function handleFindOnline() {
-    setStatusMsg("");
-    const res = await findOnlineMatch({ playerName: userId || userTeam, matchOvers: 5 });
-    setMyRoomRole(res.role || "host");
-    setRoomCode(res.room.code); setRoom(res.room);
-    setStatusMsg(res.matched ? `Matched in ${res.room.code}!` : `Waiting in lobby ${res.room.code}...`);
-    socket.connect(); socket.emit("join_room", res.room.code);
+  function handleCreatePrivateRoom() {
+    setPrivateStatus("");
+    setPrivateRole("host");
+    socket.connect();
+    socket.emit("create_room", { hostName: userTeam || userId, matchOvers: 5 });
+  }
+
+  function handleJoinPrivateRoom() {
+    const clean = joinCode.trim().toUpperCase();
+    if (!clean) return;
+    setPrivateStatus("");
+    setPrivateRole("guest");
+    socket.connect();
+    socket.emit("join_room", { code: clean, playerName: userTeam || userId });
+  }
+
+  function handleLeavePrivateRoom() {
+    if (privateCode) socket.emit("leave_room", { code: privateCode });
+    setPrivateRoom(null);
+    setPrivateCode("");
+    setPrivateStatus("");
+    setPrivateCooldown(0);
+  }
+
+  async function handleCopyShareLink() {
+    if (!privateCode) return;
+    const url = `${window.location.origin}?room=${privateCode}`;
+    try {
+      await navigator.clipboard.writeText(`Join my IPL Fan Hub room (${privateCode}): ${url}`);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch (e) {}
+  }
+
+  function handleFindOnline() {
+    setOnlineStatus("");
+    setOnlineSearching(true);
+    socket.connect();
+    socket.emit("find_online_match", { playerName: userTeam || userId, matchOvers: 5 });
+  }
+
+  function handleCancelOrLeaveOnline() {
+    if (onlineSearching) {
+      socket.emit("cancel_online_search");
+    }
+    if (onlineCode) {
+      socket.emit("leave_room", { code: onlineCode });
+    }
+    setOnlineSearching(false);
+    setOnlineRoom(null);
+    setOnlineCode("");
+    setOnlineStatus("");
+    setOnlineCooldown(0);
   }
 
   const soloMotm = soloOver
@@ -532,10 +686,6 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
           }))
         ]
       )
-    : null;
-
-  const roomMotm = room?.matchOver
-    ? computeManOfTheMatch(room.batters || [], Object.values(room.bowlerStats || {}))
     : null;
 
   const inn1TeamLabel = userBatsFirst ? userTeam : soloOpponent;
@@ -555,32 +705,208 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
   const nextMatchInfo = getNextMatchInfo(season, userTeam);
   const seasonChampion = season?.playoffSemi?.champion;
   const seasonRound = season?.seasonRound || 0;
+  const seasonStarted = Boolean(
+    season && (seasonRound > 0 || sortedStandings.some((s) => s.played > 0))
+  );
+  const teamLocked =
+    (seasonStarted && seasonRound < 17) ||
+    tossStage === "done" ||
+    Boolean(privateRoom) ||
+    Boolean(onlineRoom);
+
   const qualifiedForPlayoffs =
     seasonRound >= 14 &&
     (season?.playoffSemi?.q1?.includes(userTeam) || season?.playoffSemi?.elim?.includes(userTeam));
 
-  const roomBattingTeam = room
-    ? room.innings === 1
-      ? room.battingFirstRole === "guest"
-        ? room.guestName
-        : room.hostName
-      : room.battingFirstRole === "guest"
-        ? room.hostName
-        : room.guestName
-    : "";
+  function renderMultiplayerMatch(roomObj, role, cooldown, onLeave, isOnline) {
+    const tossStatus = roomObj.tossStatus || "pending";
+    const roomBattingTeam =
+      roomObj.innings === 1
+        ? roomObj.battingFirstRole === "guest"
+          ? roomObj.guestName
+          : roomObj.hostName
+        : roomObj.battingFirstRole === "guest"
+          ? roomObj.hostName
+          : roomObj.guestName;
 
-  const roomTossStatus = room?.tossStatus || "done";
-  const isMyRoomBatting = room
-    ? (room.innings === 1 && (room.battingFirstRole || "host") === myRoomRole) ||
-      (room.innings === 2 && (room.battingFirstRole || "host") !== myRoomRole)
-    : true;
+    const isMyBatting =
+      (roomObj.innings === 1 && (roomObj.battingFirstRole || "host") === role) ||
+      (roomObj.innings === 2 && (roomObj.battingFirstRole || "host") !== role);
+
+    const motm = roomObj.matchOver
+      ? computeManOfTheMatch(roomObj.batters || [], Object.values(roomObj.bowlerStats || {}))
+      : null;
+
+    if (tossStatus !== "done") {
+      const canCallToss = roomObj.status === "active" && role === "host";
+      return (
+        <div className="bg-slate-950 border border-indigo-500/40 rounded-xl p-5 text-center space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">
+              {isOnline ? "Online Coin Toss" : "Private Room Coin Toss"} • {roomObj.hostName} vs {roomObj.guestName}
+            </div>
+            {isOnline && (
+              <span className="text-[11px] font-semibold text-amber-300">Toss Timer: {onlineTossTimer}s</span>
+            )}
+          </div>
+
+          {tossStatus === "pending" && (
+            role === "host" ? (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-300">
+                  {roomObj.status === "waiting"
+                    ? "Waiting for friend to join before calling the toss..."
+                    : "Both players connected! Call Heads or Tails:"}
+                </p>
+                <div className="flex justify-center gap-3">
+                  <button
+                    disabled={!canCallToss}
+                    onClick={() => socket.emit("call_toss", { code: roomObj.code, call: "Heads" })}
+                    className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer"
+                  >
+                    Heads
+                  </button>
+                  <button
+                    disabled={!canCallToss}
+                    onClick={() => socket.emit("call_toss", { code: roomObj.code, call: "Tails" })}
+                    className="bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer"
+                  >
+                    Tails
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-amber-300">Waiting for {roomObj.hostName} to call Heads or Tails...</p>
+            )
+          )}
+
+          {tossStatus === "deciding" && (
+            <div className="space-y-3">
+              <div className="text-sm font-bold text-emerald-400">
+                Coin landed on {roomObj.tossCoinResult}! {roomObj.tossWinnerName} won the toss.
+              </div>
+              {role === roomObj.tossWinnerRole ? (
+                <div className="flex justify-center gap-3">
+                  <button
+                    onClick={() => socket.emit("choose_bat_bowl", { code: roomObj.code, choice: "bat" })}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer"
+                  >
+                    Bat First
+                  </button>
+                  <button
+                    onClick={() => socket.emit("choose_bat_bowl", { code: roomObj.code, choice: "bowl" })}
+                    className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer"
+                  >
+                    Bowl First
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-300">Waiting for {roomObj.tossWinnerName} to choose Bat or Bowl...</p>
+              )}
+            </div>
+          )}
+
+          <div className="pt-1">
+            <button onClick={onLeave} className="text-xs text-rose-400 hover:text-rose-300 underline cursor-pointer">
+              Cancel / Leave {isOnline ? "Match" : "Room"}
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-3 bg-slate-950 border border-slate-800 rounded-xl p-4">
+        {roomObj.innings === 2 && roomObj.totalBalls === 0 && !roomObj.matchOver && (
+          <div className="bg-indigo-950/60 border border-indigo-500/50 rounded-xl p-3 text-xs text-indigo-100">
+            <strong className="text-indigo-300 mr-2">INNINGS BREAK</strong>
+            Target: <strong>{roomObj.targetRuns}</strong> runs
+          </div>
+        )}
+        {roomObj.matchOver && (
+          <div className="bg-emerald-950/50 border border-emerald-500/50 rounded-xl p-3.5 space-y-1">
+            <div className="text-xs font-bold uppercase text-emerald-300">Match Result</div>
+            <div className="text-base font-extrabold text-white">{roomObj.winner} Won!</div>
+            {motm && (
+              <div className="text-xs font-semibold text-amber-300">
+                🏆 Man of the Match: {motm.name} ({motm.summary})
+              </div>
+            )}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-semibold text-indigo-300">{roomObj.hostName} vs {roomObj.guestName}</div>
+            {roomObj.tossSummary && (
+              <div className="text-[11px] text-amber-300/90">Toss: {roomObj.tossSummary}</div>
+            )}
+            <div className="text-lg font-bold text-emerald-400">
+              {roomBattingTeam}: {roomObj.totalRuns}/{roomObj.totalWickets} ({Math.floor(roomObj.totalBalls / 6)}.{roomObj.totalBalls % 6} ov)
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] uppercase tracking-wider text-slate-400 mr-1">This Over:</span>
+            {(roomObj.recentBalls || []).map((b, i) => (
+              <React.Fragment key={i}>
+                {i > 0 && <span className="text-slate-600 text-xs">•</span>}
+                <span className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-[11px] font-bold ${b === "W" ? "bg-rose-600 text-white" : b === "6" ? "bg-amber-500 text-slate-950" : b === "4" ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-200"}`}>{b}</span>
+              </React.Fragment>
+            ))}
+          </div>
+        </div>
+        <p className="text-sm text-slate-200">{roomObj.commentary}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {!roomObj.matchOver ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {isMyBatting
+                ? ["defend", "1", "4", "6"].map((act) => (
+                    <button key={act} disabled={cooldown > 0} onClick={() => socket.emit("play_ball", { code: roomObj.code, shot: act })} className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer">{act}</button>
+                  ))
+                : getBowlerDeliveries(roomObj.bowlerStats?.[roomObj.activeBowlerId] || BOWLERS[0]).map((d) => (
+                    <button key={d.id} disabled={cooldown > 0} onClick={() => socket.emit("play_ball", { code: roomObj.code, shot: d.id })} className={`disabled:opacity-40 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${d.isSignature ? "bg-amber-500 text-slate-950" : "bg-slate-800 hover:bg-slate-700 text-white"}`}>
+                      {d.label}{d.isSignature ? " ★" : ""}
+                    </button>
+                  ))}
+              {cooldown > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Both players wait: {cooldown}s...</span>}
+            </div>
+          ) : (
+            <div />
+          )}
+          <button onClick={onLeave} className="bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
+            Leave {isOnline ? "Match" : "Room"}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
-      <div className="flex flex-wrap gap-2">
-        <button onClick={() => setMode("solo")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "solo" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>1. Solo (vs AI)</button>
-        <button onClick={() => setMode("private")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "private" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>2. Private Room (Code &amp; QR)</button>
-        <button onClick={() => setMode("online")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "online" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>3. Online All</button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => setMode("solo")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "solo" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>1. Solo (vs AI)</button>
+          <button onClick={() => setMode("private")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "private" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>2. Private Room (Code &amp; QR)</button>
+          <button onClick={() => setMode("online")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "online" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>3. Online All</button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {teamLocked ? (
+            <span className="text-xs font-bold bg-slate-950 border border-emerald-500/40 text-emerald-300 px-3 py-1.5 rounded-lg">
+              Your Team: {userTeam} 🔒
+            </span>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-400">Your Team:</span>
+              <select
+                value={userTeam}
+                onChange={(e) => handleTeamSelect(e.target.value)}
+                className="bg-slate-950 border border-indigo-500/60 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white"
+              >
+                {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
+          )}
+        </div>
       </div>
 
       {mode === "solo" && tossStage !== "done" && (
@@ -924,127 +1250,63 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
       )}
 
       {mode === "private" && (
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-950 border border-slate-800 rounded-xl p-4">
-          <div className="space-y-2 w-full sm:w-auto">
-            <div className="flex flex-wrap gap-2">
-              <button onClick={handleCreatePrivateRoom} className="bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">Create Private Room</button>
-              <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="IPL-XXXX" className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs uppercase w-28" />
-              <button onClick={handleJoinRoom} className="bg-indigo-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">Join</button>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-950 border border-slate-800 rounded-xl p-4">
+            <div className="space-y-2.5 w-full sm:w-auto">
+              {!privateRoom ? (
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={handleCreatePrivateRoom} className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
+                    Create Private Room
+                  </button>
+                  <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="IPL-XXXX" className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs uppercase w-28" />
+                  <button onClick={handleJoinPrivateRoom} className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
+                    Join
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-amber-300 font-mono font-bold">Room Code: {privateCode}</span>
+                    <button onClick={handleCopyShareLink} className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1 rounded-lg cursor-pointer">
+                      {copiedLink ? "Copied Link!" : "Copy Code / Share Link"}
+                    </button>
+                    <button onClick={handleLeavePrivateRoom} className="bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-semibold px-3 py-1 rounded-lg cursor-pointer">
+                      Cancel / Leave Room
+                    </button>
+                  </div>
+                  <div className="text-xs text-slate-300">
+                    {privateRoom.status === "waiting" ? "Waiting for friend to join..." : `Connected: ${privateRoom.hostName} vs ${privateRoom.guestName}`}
+                  </div>
+                </div>
+              )}
+              {privateStatus && !privateRoom && <div className="text-xs text-rose-400">{privateStatus}</div>}
             </div>
-            {roomCode && <div className="text-xs text-amber-300 font-mono">Room Code: {roomCode}</div>}
-            {statusMsg && <div className="text-xs text-rose-400">{statusMsg}</div>}
+            {privateRoom && privateCode && <div ref={qrRef} className="bg-white p-2 rounded-lg shrink-0" />}
           </div>
-          {roomCode && <div ref={qrRef} className="bg-white p-2 rounded-lg" />}
+
+          {privateRoom && renderMultiplayerMatch(privateRoom, privateRole, privateCooldown, handleLeavePrivateRoom, false)}
         </div>
       )}
 
       {mode === "online" && (
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-4">
-          <button onClick={handleFindOnline} className="bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">Find Online Match</button>
-          <span className="text-xs text-slate-300">{statusMsg || "Pair with any waiting online player."}</span>
-        </div>
-      )}
-
-      {mode !== "solo" && room && roomTossStatus !== "done" && (
-        <div className="bg-slate-950 border border-indigo-500/40 rounded-xl p-5 text-center space-y-3">
-          <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">
-            Online Coin Toss • {room.hostName} vs {room.guestName}
-          </div>
-
-          {roomTossStatus === "pending" && (
-            myRoomRole === "host" ? (
-              <div className="space-y-3">
-                <p className="text-xs text-slate-300">As Room Host, call Heads or Tails:</p>
-                <div className="flex justify-center gap-3">
-                  <button onClick={() => socket.emit("toss_flip", { code: roomCode, call: "Heads" })} className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer">
-                    Heads
-                  </button>
-                  <button onClick={() => socket.emit("toss_flip", { code: roomCode, call: "Tails" })} className="bg-amber-600 hover:bg-amber-500 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer">
-                    Tails
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <p className="text-xs text-amber-300">Waiting for {room.hostName} to call Heads or Tails...</p>
-            )
-          )}
-
-          {roomTossStatus === "deciding" && (
-            <div className="space-y-3">
-              <div className="text-sm font-bold text-emerald-400">
-                Coin landed on {room.tossCoinResult}! {room.tossWinnerName} won the toss.
-              </div>
-              {myRoomRole === room.tossWinnerRole ? (
-                <div className="flex justify-center gap-3">
-                  <button onClick={() => socket.emit("toss_choose", { code: roomCode, choice: "bat" })} className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer">
-                    Bat First
-                  </button>
-                  <button onClick={() => socket.emit("toss_choose", { code: roomCode, choice: "bowl" })} className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer">
-                    Bowl First
-                  </button>
-                </div>
-              ) : (
-                <p className="text-xs text-slate-300">Waiting for {room.tossWinnerName} to choose Bat or Bowl...</p>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {mode !== "solo" && room && roomTossStatus === "done" && (
-        <div className="space-y-3 bg-slate-950 border border-slate-800 rounded-xl p-4">
-          {room.innings === 2 && room.totalBalls === 0 && !room.matchOver && (
-            <div className="bg-indigo-950/60 border border-indigo-500/50 rounded-xl p-3 text-xs text-indigo-100">
-              <strong className="text-indigo-300 mr-2">INNINGS BREAK</strong>
-              Target: <strong>{room.targetRuns}</strong> runs
-            </div>
-          )}
-          {room.matchOver && (
-            <div className="bg-emerald-950/50 border border-emerald-500/50 rounded-xl p-3.5 space-y-1">
-              <div className="text-xs font-bold uppercase text-emerald-300">Match Result</div>
-              <div className="text-base font-extrabold text-white">{room.winner} Won!</div>
-              {roomMotm && (
-                <div className="text-xs font-semibold text-amber-300">
-                  🏆 Man of the Match: {roomMotm.name} ({roomMotm.summary})
-                </div>
-              )}
-            </div>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-semibold text-indigo-300">{room.hostName} vs {room.guestName}</div>
-              {room.tossSummary && (
-                <div className="text-[11px] text-amber-300/90">Toss: {room.tossSummary}</div>
-              )}
-              <div className="text-lg font-bold text-emerald-400">
-                {roomBattingTeam}: {room.totalRuns}/{room.totalWickets} ({Math.floor(room.totalBalls / 6)}.{room.totalBalls % 6} ov)
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] uppercase tracking-wider text-slate-400 mr-1">This Over:</span>
-              {(room.recentBalls || []).map((b, i) => (
-                <React.Fragment key={i}>
-                  {i > 0 && <span className="text-slate-600 text-xs">•</span>}
-                  <span className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-[11px] font-bold ${b === "W" ? "bg-rose-600 text-white" : b === "6" ? "bg-amber-500 text-slate-950" : b === "4" ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-200"}`}>{b}</span>
-                </React.Fragment>
-              ))}
-            </div>
-          </div>
-          <p className="text-sm text-slate-200">{room.commentary}</p>
-          {!room.matchOver && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-4">
             <div className="flex flex-wrap items-center gap-2">
-              {isMyRoomBatting
-                ? ["defend", "1", "4", "6"].map((act) => (
-                    <button key={act} disabled={cooldownSec > 0} onClick={() => socket.emit("play_ball", { code: roomCode, shot: act })} className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer">{act}</button>
-                  ))
-                : getBowlerDeliveries(room.bowlerStats?.[room.activeBowlerId] || BOWLERS[0]).map((d) => (
-                    <button key={d.id} disabled={cooldownSec > 0} onClick={() => socket.emit("play_ball", { code: roomCode, shot: d.id })} className={`disabled:opacity-40 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${d.isSignature ? "bg-amber-500 text-slate-950" : "bg-slate-800 hover:bg-slate-700 text-white"}`}>
-                      {d.label}{d.isSignature ? ` ★` : ""}
-                    </button>
-                  ))}
-              {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Both players wait: {cooldownSec}s...</span>}
+              {!onlineSearching && !onlineRoom && (
+                <button onClick={handleFindOnline} className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">
+                  Find Online Match
+                </button>
+              )}
+              {(onlineSearching || onlineRoom) && (
+                <button onClick={handleCancelOrLeaveOnline} className="bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">
+                  {onlineSearching ? "Cancel Search" : "Leave Match"}
+                </button>
+              )}
             </div>
-          )}
+            <span className="text-xs text-slate-300">{onlineStatus || "Pair with any live online player."}</span>
+          </div>
+
+          {onlineRoom && renderMultiplayerMatch(onlineRoom, onlineRole, onlineCooldown, handleCancelOrLeaveOnline, true)}
         </div>
       )}
     </div>

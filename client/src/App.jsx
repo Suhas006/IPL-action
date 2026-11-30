@@ -126,6 +126,7 @@ export default function App() {
           <MatchArena
             userId={authUser.userId}
             userTeam={userTeam}
+            onChangeTeam={setUserTeam}
             mySquad={mySquad}
             onOpenTable={() => setActiveTab("table")}
           />

@@ -2,17 +2,16 @@ import React, { useEffect, useState } from "react";
 import { TEAMS } from "../data/players.js";
 import { fetchSeason, startNewSeason } from "../api/client.js";
 
-export default function PointsTable({ userId = "Guest", userTeam, onChangeTeam }) {
+export default function PointsTable({ userId = "Guest", userTeam }) {
   const [season, setSeason] = useState(null);
 
   useEffect(() => {
     fetchSeason(userId).then(setSeason).catch(() => {});
   }, [userId, userTeam]);
 
-  async function handleTeamChange(team) {
-    onChangeTeam(team);
+  async function handleStartNewSeason() {
     try {
-      const updated = await startNewSeason(team, userId);
+      const updated = await startNewSeason(userTeam, userId);
       setSeason(updated);
     } catch (e) {}
   }
@@ -30,40 +29,42 @@ export default function PointsTable({ userId = "Guest", userTeam, onChangeTeam }
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-white">10-Team IPL Points Table (14 League Matches)</h2>
-            <p className="text-xs text-slate-400">Top 4 qualify for Qualifier 1, Eliminator, Qualifier 2 &amp; Final.</p>
+            <p className="text-xs text-slate-400">
+              Top 4 qualify after 14 league matches for Qualifier 1, Eliminator, Qualifier 2 &amp; Final.
+            </p>
           </div>
-          <select value={userTeam} onChange={(e) => handleTeamChange(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs">
-            {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
+          <span className="text-xs font-semibold bg-slate-950 border border-slate-700 text-indigo-300 px-3 py-1.5 rounded-lg">
+            Your Team: {userTeam}
+          </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[340px]">
             <thead>
               <tr className="border-b border-slate-800 text-slate-400 uppercase">
-                <th className="py-2">#</th>
-                <th className="py-2">Team</th>
-                <th className="py-2 text-right">P</th>
-                <th className="py-2 text-right">W</th>
-                <th className="py-2 text-right">L</th>
-                <th className="py-2 text-right">NRR</th>
-                <th className="py-2 text-right">Pts</th>
+                <th className="py-2 pl-2">#</th>
+                <th className="py-2 px-2">Team</th>
+                <th className="py-2 px-2 text-right">P</th>
+                <th className="py-2 px-2 text-right">W</th>
+                <th className="py-2 px-2 text-right">L</th>
+                <th className="py-2 px-2 text-right">NRR</th>
+                <th className="py-2 pl-2 pr-3 text-right">Pts</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
               {rows.map((s, idx) => {
-                const showQualified = idx < 4 && (s.played > 0 || leagueDone);
+                const showQualified = idx < 4 && leagueDone;
                 return (
                   <tr key={s.team} className={s.team === userTeam ? "bg-indigo-500/15" : ""}>
-                    <td className={`py-2 font-semibold ${showQualified ? "text-emerald-400" : "text-slate-500"}`}>{idx + 1}</td>
-                    <td className="py-2 font-bold text-white whitespace-nowrap">
+                    <td className={`py-2 pl-2 font-semibold ${showQualified ? "text-emerald-400" : "text-slate-500"}`}>{idx + 1}</td>
+                    <td className="py-2 px-2 font-bold text-white whitespace-nowrap">
                       {s.team} {showQualified && <span className="text-[10px] text-emerald-400 ml-1">Q</span>}
                     </td>
-                    <td className="py-2 text-right">{s.played}</td>
-                    <td className="py-2 text-right">{s.won}</td>
-                    <td className="py-2 text-right">{s.lost}</td>
-                    <td className="py-2 text-right">{s.nrr >= 0 ? "+" : ""}{Number(s.nrr).toFixed(2)}</td>
-                    <td className="py-2 text-right font-bold">{s.pts}</td>
+                    <td className="py-2 px-2 text-right">{s.played}</td>
+                    <td className="py-2 px-2 text-right">{s.won}</td>
+                    <td className="py-2 px-2 text-right">{s.lost}</td>
+                    <td className="py-2 px-2 text-right">{s.nrr >= 0 ? "+" : ""}{Number(s.nrr).toFixed(2)}</td>
+                    <td className="py-2 pl-2 pr-3 text-right font-bold">{s.pts}</td>
                   </tr>
                 );
               })}
@@ -97,7 +98,7 @@ export default function PointsTable({ userId = "Guest", userTeam, onChangeTeam }
           </div>
           {playoffs.champion && (
             <button
-              onClick={() => handleTeamChange(userTeam)}
+              onClick={handleStartNewSeason}
               className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer"
             >
               Start New Season

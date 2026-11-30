@@ -12,7 +12,7 @@ const playerRoutes = require("./routes/playerRoutes");
 const roomRoutes = require("./routes/roomRoutes");
 const seasonRoutes = require("./routes/seasonRoutes");
 const predictionRoutes = require("./routes/predictionRoutes");
-const { applyBallToRoom } = require("./utils/cricketEngine");
+const { applyBallToRoom, createInningsState } = require("./utils/cricketEngine");
 
 const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
   .split(",")
@@ -47,18 +47,137 @@ const io = new Server(server, {
   transports: ["websocket", "polling"]
 });
 
+function makeRoomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "IPL-";
+  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
+const onlineQueue = []; // { socketId, playerName, matchOvers, joinedAt }
+const socketMeta = new Map(); // socketId -> { code, role, isPublic }
+
+function purgeQueue(excludeSocketId = null) {
+  const now = Date.now();
+  for (let i = onlineQueue.length - 1; i >= 0; i--) {
+    const entry = onlineQueue[i];
+    const alive = Boolean(io.sockets.sockets.get(entry.socketId));
+    const expired = now - entry.joinedAt > 120000;
+    if (!alive || expired || entry.socketId === excludeSocketId) {
+      onlineQueue.splice(i, 1);
+    }
+  }
+}
+
 io.on("connection", (socket) => {
-  socket.on("join_room", async (code) => {
-    const cleanCode = String(code || "").toUpperCase();
-    socket.join(cleanCode);
-    const room = await Room.findOne({ code: cleanCode });
-    if (room) socket.emit("room_state", room);
+  socket.on("create_room", async ({ hostName = "Player 1", matchOvers = 5 } = {}) => {
+    try {
+      const code = makeRoomCode();
+      const initial = createInningsState();
+      const room = await Room.create({
+        code,
+        isPublic: false,
+        status: "waiting",
+        hostName,
+        guestName: "Waiting for friend...",
+        matchOvers,
+        ...initial
+      });
+      socket.join(code);
+      socketMeta.set(socket.id, { code, role: "host", isPublic: false });
+      socket.emit("room_created", { room, role: "host" });
+      socket.emit("room_update", room);
+    } catch (err) {
+      socket.emit("room_error", { message: err.message });
+    }
   });
 
-  socket.on("toss_flip", async ({ code, call }) => {
+  socket.on("join_room", async (payload) => {
+    try {
+      const rawCode = typeof payload === "string" ? payload : payload?.code;
+      const playerName = typeof payload === "object" ? payload?.playerName : null;
+      const cleanCode = String(rawCode || "").trim().toUpperCase();
+      if (!cleanCode) return;
+
+      const room = await Room.findOne({ code: cleanCode });
+      if (!room) {
+        socket.emit("room_error", { message: "Room not found." });
+        return;
+      }
+
+      socket.join(cleanCode);
+      const existingMeta = socketMeta.get(socket.id);
+      if (!existingMeta || existingMeta.code !== cleanCode) {
+        const isHostJoiningOwn = room.status === "waiting" && existingMeta?.code === cleanCode;
+        if (!isHostJoiningOwn && room.status === "waiting" && !room.isPublic) {
+          room.guestName = String(playerName || "Friend").trim() || "Friend";
+          room.status = "active";
+          room.commentary = `${room.guestName} joined! ${room.hostName} can call the toss.`;
+          await room.save();
+          socketMeta.set(socket.id, { code: cleanCode, role: "guest", isPublic: false });
+        } else if (!existingMeta) {
+          socketMeta.set(socket.id, { code: cleanCode, role: "guest", isPublic: room.isPublic });
+        }
+      }
+
+      io.to(cleanCode).emit("room_update", room);
+      socket.emit("room_state", room);
+    } catch (err) {
+      socket.emit("room_error", { message: err.message });
+    }
+  });
+
+  socket.on("find_online_match", async ({ playerName = "Online Player", matchOvers = 5 } = {}) => {
+    try {
+      purgeQueue(socket.id);
+      if (onlineQueue.length > 0) {
+        const opp = onlineQueue.shift();
+        const oppSocket = io.sockets.sockets.get(opp.socketId);
+        if (oppSocket) {
+          const code = makeRoomCode();
+          const initial = createInningsState();
+          const room = await Room.create({
+            code,
+            isPublic: true,
+            status: "active",
+            hostName: opp.playerName,
+            guestName: playerName,
+            matchOvers: opp.matchOvers || matchOvers,
+            commentary: `Matched! ${opp.playerName} can call Heads or Tails.`,
+            ...initial
+          });
+          oppSocket.join(code);
+          socket.join(code);
+          socketMeta.set(opp.socketId, { code, role: "host", isPublic: true });
+          socketMeta.set(socket.id, { code, role: "guest", isPublic: true });
+
+          oppSocket.emit("online_matched", { role: "host", room });
+          socket.emit("online_matched", { role: "guest", room });
+          io.to(code).emit("room_update", room);
+          return;
+        }
+      }
+
+      onlineQueue.push({
+        socketId: socket.id,
+        playerName,
+        matchOvers,
+        joinedAt: Date.now()
+      });
+      socket.emit("online_queued", { waiting: true });
+    } catch (err) {
+      socket.emit("room_error", { message: err.message });
+    }
+  });
+
+  socket.on("cancel_online_search", () => {
+    purgeQueue(socket.id);
+  });
+
+  async function handleCallToss({ code, call }) {
     const cleanCode = String(code || "").toUpperCase();
     const room = await Room.findOne({ code: cleanCode });
-    if (!room || room.tossStatus !== "pending") return;
+    if (!room || room.status !== "active" || room.tossStatus !== "pending") return;
     const cleanCall = call === "Tails" ? "Tails" : "Heads";
     const coin = Math.random() < 0.5 ? "Heads" : "Tails";
     const winnerRole = coin === cleanCall ? "host" : "guest";
@@ -69,10 +188,12 @@ io.on("connection", (socket) => {
     room.tossStatus = "deciding";
     room.commentary = `Coin landed on ${coin}! ${winnerName} won the toss.`;
     await room.save();
+    io.to(cleanCode).emit("toss_result", room);
+    io.to(cleanCode).emit("room_update", room);
     io.to(cleanCode).emit("room_state", room);
-  });
+  }
 
-  socket.on("toss_choose", async ({ code, choice }) => {
+  async function handleChooseBatBowl({ code, choice }) {
     const cleanCode = String(code || "").toUpperCase();
     const room = await Room.findOne({ code: cleanCode });
     if (!room || room.tossStatus !== "deciding") return;
@@ -90,8 +211,14 @@ io.on("connection", (socket) => {
     room.tossStatus = "done";
     room.commentary = `Toss: ${room.tossSummary}. ${battingFirstName} bats first!`;
     await room.save();
+    io.to(cleanCode).emit("room_update", room);
     io.to(cleanCode).emit("room_state", room);
-  });
+  }
+
+  socket.on("call_toss", handleCallToss);
+  socket.on("toss_flip", handleCallToss);
+  socket.on("choose_bat_bowl", handleChooseBatBowl);
+  socket.on("toss_choose", handleChooseBatBowl);
 
   socket.on("play_ball", async ({ code, shot }) => {
     const cleanCode = String(code || "").toUpperCase();
@@ -103,7 +230,40 @@ io.on("connection", (socket) => {
     room.markModified("batters");
     room.markModified("bowlerStats");
     await room.save();
+    io.to(cleanCode).emit("room_update", room);
     io.to(cleanCode).emit("room_state", room);
+  });
+
+  socket.on("leave_room", async ({ code } = {}) => {
+    purgeQueue(socket.id);
+    const meta = socketMeta.get(socket.id);
+    const cleanCode = String(code || meta?.code || "").toUpperCase();
+    socketMeta.delete(socket.id);
+    if (!cleanCode) return;
+    socket.leave(cleanCode);
+    try {
+      const room = await Room.findOne({ code: cleanCode });
+      if (room && !room.matchOver) {
+        room.status = "finished";
+        await room.save();
+      }
+    } catch (e) {}
+    io.to(cleanCode).emit("opponent_left", { code: cleanCode, message: "Opponent left the room." });
+  });
+
+  socket.on("disconnect", async () => {
+    purgeQueue(socket.id);
+    const meta = socketMeta.get(socket.id);
+    socketMeta.delete(socket.id);
+    if (!meta?.code) return;
+    try {
+      const room = await Room.findOne({ code: meta.code });
+      if (room && !room.matchOver) {
+        room.status = "finished";
+        await room.save();
+      }
+    } catch (e) {}
+    io.to(meta.code).emit("opponent_left", { code: meta.code, message: "Opponent disconnected." });
   });
 });
 
