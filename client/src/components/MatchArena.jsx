@@ -53,14 +53,7 @@ function getTeamBatters(team, squad = [], excludeNames = [], yrNum = 2025) {
       ...(TEAM_ROSTERS[team]?.batters || []),
       ...(TEAM_ROSTERS[team]?.bowlers || [])
     ].filter((p) => !squadNames.has(p.name.toLowerCase()) && isPlayerValidForYear(p.name, yrNum));
-    const eraPad = PLAYERS.filter(
-      (p) =>
-        (!p.fromYear || yrNum >= p.fromYear) &&
-        (!p.toYear || yrNum <= p.toYear) &&
-        !squadNames.has(p.name.toLowerCase()) &&
-        !rosterPad.some((r) => r.name.toLowerCase() === p.name.toLowerCase())
-    ).map((p) => ({ name: p.name, role: p.role, style: p.style }));
-    return [...ordered, ...rosterPad, ...eraPad].slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Bowler", style: b.style || "" }));
+    return [...ordered, ...rosterPad].slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Bowler", style: b.style || "" }));
   }
 
   const eraTeamPlayers = PLAYERS.filter(
@@ -71,7 +64,7 @@ function getTeamBatters(team, squad = [], excludeNames = [], yrNum = 2025) {
       !excluded.has(p.name.toLowerCase())
   ).map((p) => ({ name: p.name, role: p.role, style: p.style || "" }));
 
-  const roster = TEAM_ROSTERS[team] || TEAM_ROSTERS.CSK;
+  const roster = TEAM_ROSTERS[team] || { batters: [], bowlers: [] };
   const rosterEra = [...roster.batters, ...roster.bowlers].filter(
     (b) =>
       !excluded.has(b.name.toLowerCase()) &&
@@ -83,14 +76,13 @@ function getTeamBatters(team, squad = [], excludeNames = [], yrNum = 2025) {
   if (combined.length >= 11) {
     return combined.slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Bowler", style: b.style || "" }));
   }
-  const extras = PLAYERS.filter(
+  const sameTeamFallback = PLAYERS.filter(
     (p) =>
-      (!p.fromYear || yrNum >= p.fromYear) &&
-      (!p.toYear || yrNum <= p.toYear) &&
+      p.team === team &&
       !excluded.has(p.name.toLowerCase()) &&
       !combined.some((b) => b.name.toLowerCase() === p.name.toLowerCase())
   ).map((p) => ({ name: p.name, role: p.role, style: p.style || "" }));
-  return [...combined, ...extras].slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Batter", style: b.style || "" }));
+  return [...combined, ...sameTeamFallback].slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Batter", style: b.style || "" }));
 }
 
 function getFullFranchiseSquad(team, yrNum = 2025) {
@@ -125,12 +117,11 @@ function getFullFranchiseSquad(team, yrNum = 2025) {
     if (isPlayerValidForYear(bw.name, yrNum)) addPlayer({ name: bw.name, role: bw.role || "Bowler", style: bw.style || "" });
   });
 
-  if (list.length < 15) {
-    PLAYERS.filter(
-      (p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear)
-    ).forEach((p) => {
-      if (list.length < 15) addPlayer(p);
-    });
+  // If historical year leaves < 11, pad ONLY with players from the SAME franchise (never cross-team stars)
+  if (list.length < 11) {
+    PLAYERS.filter((p) => p.team === team).forEach(addPlayer);
+    (TEAM_ROSTERS[team]?.batters || []).forEach((b) => addPlayer({ name: b.name, role: b.role || "Batter" }));
+    (TEAM_ROSTERS[team]?.bowlers || []).forEach((bw) => addPlayer({ name: bw.name, role: bw.role || "Bowler", style: bw.style || "" }));
   }
   return list.slice(0, 15);
 }
@@ -168,16 +159,15 @@ function getTeamBowlers(team, excludeNames = [], userSquad = [], yrNum = 2025) {
   const primary = [...eraTeamBowlers, ...rosterBowlers];
   if (primary.length >= 3) return primary.slice(0, 5);
 
-  const fallback = PLAYERS.filter(
+  const sameTeamBowlers = PLAYERS.filter(
     (p) =>
+      p.team === team &&
       (p.role === "Bowler" || p.role === "All-Rounder") &&
-      (!p.fromYear || yrNum >= p.fromYear) &&
-      (!p.toYear || yrNum <= p.toYear) &&
       !excluded.has(p.name.toLowerCase()) &&
       !primary.some((eb) => eb.name.toLowerCase() === p.name.toLowerCase())
   ).map((p) => ({ id: p.id, name: p.name, style: p.style, role: p.role }));
 
-  return [...primary, ...fallback].slice(0, 5);
+  return [...primary, ...sameTeamBowlers].slice(0, 5);
 }
 
 function computeManOfTheMatch(allBatters = [], allBowlerStats = []) {
@@ -290,6 +280,9 @@ export default function MatchArena({
   const [onlineStatus, setOnlineStatus] = useState("");
   const [onlineCooldown, setOnlineCooldown] = useState(0);
   const [onlineTossTimer, setOnlineTossTimer] = useState(20);
+  const [waitingForOpponent, setWaitingForOpponent] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const lastBallKeyRef = useRef("");
   const [socketStatus, setSocketStatus] = useState(socket.connected ? "connected" : "disconnected");
 
   const initialOpponent = TEAMS.find((t) => t !== userTeam) || "MI";
@@ -503,6 +496,10 @@ export default function MatchArena({
     function applyRoomUpdate(data) {
       if (!data) return;
       const rem = data.matchOver ? 0 : Math.max(0, Math.ceil(((data.nextBallAt || 0) - Date.now()) / 1000));
+      if (!data.pendingHostMove && !data.pendingGuestMove) {
+        setWaitingForOpponent(false);
+        setIsSubmitting(false);
+      }
       if (data.isPublic) {
         setOnlineRoom(data);
         setOnlineCode(data.code);
@@ -515,7 +512,22 @@ export default function MatchArena({
       }
     }
 
+    function onBallResult(data) {
+      if (!data) return;
+      const ballKey = `${data.code}:${data.innings}:${data.totalBalls}`;
+      if (lastBallKeyRef.current === ballKey && data.totalBalls > 0) {
+        return;
+      }
+      lastBallKeyRef.current = ballKey;
+      setWaitingForOpponent(false);
+      setIsSubmitting(false);
+      applyRoomUpdate(data);
+    }
+
     function onRoomCreated({ room: r, role }) {
+      lastBallKeyRef.current = "";
+      setWaitingForOpponent(false);
+      setIsSubmitting(false);
       setPrivateRole(role || "host");
       setPrivateCode(r.code);
       setPrivateRoom(r);
@@ -526,6 +538,9 @@ export default function MatchArena({
     }
 
     function onOnlineMatched({ role, room: r, assignedTeam }) {
+      lastBallKeyRef.current = "";
+      setWaitingForOpponent(false);
+      setIsSubmitting(false);
       setOnlineRole(role || "host");
       setOnlineCode(r.code);
       setOnlineRoom(r);
@@ -596,7 +611,7 @@ export default function MatchArena({
     socket.on("connect_error", () => setSocketStatus("connecting"));
     socket.on("room_created", onRoomCreated);
     socket.on("room_update", applyRoomUpdate);
-    socket.on("ball_result", applyRoomUpdate);
+    socket.on("ball_result", onBallResult);
     socket.on("innings_break", applyRoomUpdate);
     socket.on("match_complete", applyRoomUpdate);
     socket.on("toss_result", applyRoomUpdate);
@@ -604,6 +619,10 @@ export default function MatchArena({
     socket.on("online_queued", onOnlineQueued);
     socket.on("opponent_left", onOpponentLeft);
     socket.on("room_error", onRoomError);
+
+    const keepAliveTimer = setInterval(() => {
+      if (socket.connected) socket.emit("ping_keepalive");
+    }, 15000);
 
     const params = new URLSearchParams(window.location.search);
     const urlRoom = params.get("room");
@@ -631,12 +650,13 @@ export default function MatchArena({
     }
 
     return () => {
+      clearInterval(keepAliveTimer);
       socket.off("connect", onConnect);
       socket.off("disconnect");
       socket.off("connect_error");
       socket.off("room_created", onRoomCreated);
       socket.off("room_update", applyRoomUpdate);
-      socket.off("ball_result", applyRoomUpdate);
+      socket.off("ball_result", onBallResult);
       socket.off("innings_break", applyRoomUpdate);
       socket.off("match_complete", applyRoomUpdate);
       socket.off("toss_result", applyRoomUpdate);
@@ -1457,12 +1477,14 @@ export default function MatchArena({
             <div className="space-y-3">
               {!roomObj.matchOver && (
                 <div className="text-xs font-semibold">
-                  {myPendingMove ? (
-                    <span className="text-amber-300">Move locked ({myPendingMove}) — Waiting for opponent&apos;s move...</span>
+                  {myPendingMove || waitingForOpponent ? (
+                    <span className="text-amber-300">Move locked ({myPendingMove || "submitted"}) — Waiting for opponent&apos;s move...</span>
                   ) : oppPendingMove ? (
                     <span className="text-emerald-400">Opponent locked in! Pick your move:</span>
                   ) : (
-                    <span className="text-indigo-300">Both players pick your move for this ball (20s turn limit):</span>
+                    <span className="text-indigo-300">
+                      Both players pick your move for this ball (20s turn limit){cooldown > 0 ? ` • Ball timer: ${cooldown}s` : ""}:
+                    </span>
                   )}
                 </div>
               )}
@@ -1473,8 +1495,12 @@ export default function MatchArena({
                       ? ["defend", "1", "4", "6"].map((act) => (
                           <button
                             key={act}
-                            disabled={Boolean(myPendingMove)}
-                            onClick={() => socket.emit("submit_ball_choice", { code: roomObj.code, role, move: act })}
+                            disabled={isSubmitting || Boolean(myPendingMove)}
+                            onClick={() => {
+                              setIsSubmitting(true);
+                              setWaitingForOpponent(true);
+                              socket.emit("submit_ball_choice", { code: roomObj.code, role, move: act });
+                            }}
                             className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer"
                           >
                             {act}
@@ -1483,8 +1509,12 @@ export default function MatchArena({
                       : getBowlerDeliveries(roomObj.bowlerStats?.[roomObj.activeBowlerId] || BOWLERS[0]).map((d) => (
                           <button
                             key={d.id}
-                            disabled={Boolean(myPendingMove)}
-                            onClick={() => socket.emit("submit_ball_choice", { code: roomObj.code, role, move: d.id })}
+                            disabled={isSubmitting || Boolean(myPendingMove)}
+                            onClick={() => {
+                              setIsSubmitting(true);
+                              setWaitingForOpponent(true);
+                              socket.emit("submit_ball_choice", { code: roomObj.code, role, move: d.id });
+                            }}
                             className={`disabled:opacity-40 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${d.isSignature ? "bg-amber-500 text-slate-950" : "bg-slate-800 hover:bg-slate-700 text-white"}`}
                           >
                             {d.label}{d.isSignature ? " ★" : ""}

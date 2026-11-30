@@ -49,7 +49,9 @@ const io = new Server(server, {
     methods: ["GET", "POST"],
     credentials: true
   },
-  transports: ["polling", "websocket"]
+  transports: ["polling", "websocket"],
+  pingInterval: 15000,
+  pingTimeout: 10000
 });
 
 function makeRoomCode() {
@@ -64,6 +66,7 @@ const socketMeta = new Map(); // socketId -> { code, role, isPublic }
 const roomSockets = new Map(); // code -> { hostSocketId, guestSocketId }
 const disconnectTimers = new Map(); // code -> timeoutId (60s grace period for Private Rooms)
 const turnTimers = new Map(); // code -> timeoutId (20s turn timeout)
+const resolvingRooms = new Set(); // prevent duplicate simultaneous ball resolution
 
 function purgeQueue(excludeSocketId = null) {
   const now = Date.now();
@@ -87,38 +90,52 @@ function clearTurnTimer(code) {
 
 async function resolveSimultaneousBall(cleanCode) {
   clearTurnTimer(cleanCode);
-  const room = await Room.findOne({ code: cleanCode });
-  if (!room || room.matchOver || room.setupPhase !== "match") return;
+  if (resolvingRooms.has(cleanCode)) return;
+  resolvingRooms.add(cleanCode);
+  try {
+    const room = await Room.findOne({ code: cleanCode });
+    if (!room || room.matchOver || room.setupPhase !== "match") return;
 
-  const isHostBatting =
-    (room.innings === 1 && room.battingFirstRole === "host") ||
-    (room.innings === 2 && room.battingFirstRole === "guest");
+    const isHostBatting =
+      (room.innings === 1 && room.battingFirstRole === "host") ||
+      (room.innings === 2 && room.battingFirstRole === "guest");
 
-  const hostMove = room.pendingHostMove || (isHostBatting ? "1" : "Outswinger");
-  const guestMove = room.pendingGuestMove || (!isHostBatting ? "1" : "Outswinger");
+    const hostMove = room.pendingHostMove || (isHostBatting ? "1" : "Outswinger");
+    const guestMove = room.pendingGuestMove || (!isHostBatting ? "1" : "Outswinger");
 
-  const batShot = isHostBatting ? hostMove : guestMove;
-  const bowlDelivery = isHostBatting ? guestMove : hostMove;
+    const batShot = isHostBatting ? hostMove : guestMove;
+    const bowlDelivery = isHostBatting ? guestMove : hostMove;
 
-  const { event } = applyBallToRoom(room, batShot, bowlDelivery);
-  room.pendingHostMove = "";
-  room.pendingGuestMove = "";
-  room.turnStartedAt = 0;
-  room.markModified("batters");
-  room.markModified("bowlerStats");
-  await room.save();
+    const { event } = applyBallToRoom(room, batShot, bowlDelivery);
+    room.pendingHostMove = "";
+    room.pendingGuestMove = "";
+    room.turnStartedAt = 0;
+    room.markModified("batters");
+    room.markModified("bowlerStats");
+    await room.save();
 
-  io.to(cleanCode).emit("ball_result", room);
-  if (event === "innings_break") {
-    io.to(cleanCode).emit("innings_break", room);
-  } else if (event === "match_complete") {
-    io.to(cleanCode).emit("match_complete", room);
+    io.to(cleanCode).emit("ball_result", room);
+    if (event === "innings_break") {
+      io.to(cleanCode).emit("innings_break", room);
+    } else if (event === "match_complete") {
+      io.to(cleanCode).emit("match_complete", room);
+    }
+    io.to(cleanCode).emit("room_update", room);
+    io.to(cleanCode).emit("room_state", room);
+  } finally {
+    resolvingRooms.delete(cleanCode);
   }
-  io.to(cleanCode).emit("room_update", room);
-  io.to(cleanCode).emit("room_state", room);
 }
 
 io.on("connection", (socket) => {
+  socket.on("client_ping", (cb) => {
+    if (typeof cb === "function") cb(Date.now());
+    else socket.emit("server_pong", Date.now());
+  });
+  socket.on("ping_keepalive", (cb) => {
+    if (typeof cb === "function") cb(Date.now());
+    else socket.emit("pong_keepalive", Date.now());
+  });
   socket.on("create_room", async ({ hostName = "Player 1", hostTeam = "CSK", matchYear = "2025", matchOvers = 5, includeAuction = false, clientId = "" } = {}, ack) => {
     try {
       const code = makeRoomCode();
@@ -297,7 +314,7 @@ io.on("connection", (socket) => {
   socket.on("find_online_match", async ({ playerName = "Online Player", team = "", matchOvers = 5, clientId = "" } = {}) => {
     try {
       const MODERN_TEAMS = ["CSK", "MI", "RCB", "KKR", "SRH", "RR", "DC", "PBKS", "GT", "LSG"];
-      const displayTeam = team || playerName;
+      const displayTeam = String(team || playerName || "CSK").trim().toUpperCase();
       purgeQueue(socket.id);
       if (onlineQueue.length > 0) {
         const opp = onlineQueue.shift();
@@ -305,7 +322,7 @@ io.on("connection", (socket) => {
         if (oppSocket) {
           const code = makeRoomCode();
           const initial = createInningsState();
-          const oppTeam = opp.team || opp.playerName;
+          const oppTeam = String(opp.team || opp.playerName || "CSK").trim().toUpperCase();
           const assignedGuestTeam = displayTeam === oppTeam
             ? (MODERN_TEAMS.find((t) => t !== oppTeam) || "MI")
             : displayTeam;
@@ -432,6 +449,7 @@ io.on("connection", (socket) => {
     }
 
     if (room.pendingHostMove && room.pendingGuestMove) {
+      clearTurnTimer(cleanCode);
       await room.save();
       await resolveSimultaneousBall(cleanCode);
     } else {
