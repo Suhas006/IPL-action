@@ -1,3 +1,5 @@
+const fs = require("fs");
+const path = require("path");
 const Player = require("./models/Player");
 
 const SEED_PLAYERS = [
@@ -64,16 +66,50 @@ function spanYears(fromYear = 2008, toYear = 2026) {
   return arr;
 }
 
+function loadPlayersFromJson() {
+  const jsonPath = path.join(__dirname, "data", "players.json");
+  if (!fs.existsSync(jsonPath)) return [];
+  const raw = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+  const list = Array.isArray(raw) ? raw : (raw.players || []);
+  return list
+    .map((p) => {
+      const name = p.name || p.player_name || p.Player;
+      if (!name) return null;
+      const fromYear = Number(p.fromYear || p.ipl_debut_season || 2008);
+      const toYear = Number(p.toYear || p.last_season_played || 2026);
+      return {
+        name,
+        country: p.country || p.nationality || "India",
+        role: p.role || p.playing_role || p.Role || "Batter",
+        style: p.style || p.batting_style || "Right-hand Bat",
+        team: p.team || "IPL",
+        price: Number(p.price || (p.base_price_lakh ? p.base_price_lakh / 100 : 2.0)),
+        years: spanYears(fromYear, toYear),
+        highlight: p.highlight || ""
+      };
+    })
+    .filter(Boolean);
+}
+
 async function seedPlayersIfEmpty() {
   const count = await Player.countDocuments();
-  if (count === 0) {
-    await Player.insertMany(
-      SEED_PLAYERS.map(({ id, clues, fromYear, toYear, ...rest }) => ({
-        ...rest,
-        years: spanYears(fromYear, toYear)
-      }))
-    );
-    console.log(`Seeded ${SEED_PLAYERS.length} year-tagged IPL players into MongoDB`);
+  if (count <= 55) {
+    const jsonPlayers = loadPlayersFromJson();
+    if (jsonPlayers.length > 0) {
+      if (count > 0) await Player.deleteMany({});
+      await Player.insertMany(jsonPlayers);
+      console.log(`Seeded ${jsonPlayers.length} players from server/data/players.json into MongoDB`);
+      return;
+    }
+    if (count === 0) {
+      await Player.insertMany(
+        SEED_PLAYERS.map(({ id, clues, fromYear, toYear, ...rest }) => ({
+          ...rest,
+          years: spanYears(fromYear, toYear)
+        }))
+      );
+      console.log(`Seeded ${SEED_PLAYERS.length} year-tagged IPL players into MongoDB`);
+    }
   }
 }
 
