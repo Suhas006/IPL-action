@@ -44,8 +44,12 @@ app.use("/api/predictions", predictionRoutes);
 
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: corsOptions,
-  transports: ["websocket", "polling"]
+  cors: {
+    origin: [...new Set([...allowedOrigins, "https://ipl-action-mu.vercel.app", "http://localhost:5173"])],
+    methods: ["GET", "POST"],
+    credentials: true
+  },
+  transports: ["polling", "websocket"]
 });
 
 function makeRoomCode() {

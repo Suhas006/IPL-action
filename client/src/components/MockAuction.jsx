@@ -16,12 +16,9 @@ const TEAM_ALIASES = {
 };
 
 function getEraHighlight(highlight, yrNum) {
-  if (!highlight) return "";
+  if (!highlight || yrNum < 2024) return "";
   const years = highlight.match(/\b(20\d{2})\b/g);
   if (years && years.some((y) => Number(y) > yrNum)) return "";
-  if (yrNum < 2022 && /(All-time|Titles as Captain|IPL Titles|career|\+)/i.test(highlight)) {
-    return "";
-  }
   return highlight;
 }
 
@@ -30,13 +27,7 @@ function makeLot(player, overseasCap) {
   const isOverseas = player.country !== "India";
   const cap = isOverseas ? overseasCap : 30.0;
   const aiMax = Math.min(cap, +(base + 3.5 + Math.floor(Math.random() * 12) * 0.5).toFixed(1));
-  let currentBid = base;
-  let highestBidder = "Base Price";
-  if (Math.random() < 0.55 && currentBid + 0.5 <= aiMax) {
-    currentBid = +(currentBid + 0.5).toFixed(1);
-    highestBidder = AI_TEAMS[Math.floor(Math.random() * AI_TEAMS.length)];
-  }
-  return { player, currentBid, highestBidder, aiMax, cap };
+  return { player, currentBid: base, highestBidder: null, aiMax, cap };
 }
 
 export default function MockAuction({
@@ -176,7 +167,7 @@ export default function MockAuction({
   function raiseBid() {
     if (!lot || hammerFlash) return;
     if (mySquad.length >= 25) return;
-    let next = lot.highestBidder === "Base Price" ? lot.currentBid : +(lot.currentBid + 0.5).toFixed(1);
+    let next = lot.highestBidder === null ? lot.currentBid : +(lot.currentBid + 0.5).toFixed(1);
     if (purse < next || next > lot.cap) return;
     let bidder = "You";
     if (next + 0.5 <= lot.aiMax && Math.random() < 0.65) {
@@ -189,7 +180,7 @@ export default function MockAuction({
   function hammer() {
     if (!lot || hammerFlash) return;
     const isSoldToYou = lot.highestBidder === "You";
-    const isUnsold = lot.highestBidder === "Base Price";
+    const isUnsold = !lot.highestBidder;
 
     if (isSoldToYou) {
       setPurse((p) => +(p - lot.currentBid).toFixed(1));
@@ -210,7 +201,7 @@ export default function MockAuction({
 
   function passLot() {
     if (!lot || hammerFlash) return;
-    const aiWinner = lot.highestBidder !== "You" && lot.highestBidder !== "Base Price" ? lot.highestBidder : null;
+    const aiWinner = lot.highestBidder && lot.highestBidder !== "You" ? lot.highestBidder : null;
     if (aiWinner) {
       setAiSoldIds((prev) => [...prev, lot.player.id]);
       setHammerFlash({ status: "SOLD", text: `SOLD to ${aiWinner} for ₹${lot.currentBid.toFixed(1)} Cr` });
@@ -417,7 +408,7 @@ export default function MockAuction({
   }
 
   const nextBidAmount = lot
-    ? lot.highestBidder === "Base Price"
+    ? lot.highestBidder === null
       ? lot.currentBid
       : +(lot.currentBid + 0.5).toFixed(1)
     : 0;
@@ -505,7 +496,7 @@ export default function MockAuction({
             <div className="text-right">
               <div className="text-2xl font-extrabold text-emerald-400">₹{lot.currentBid.toFixed(1)} Cr</div>
               <div className="text-xs text-slate-400">
-                {lot.highestBidder === "Base Price" ? "Opening Base Price" : `Highest Bid: ${lot.highestBidder}`}
+                {!lot.highestBidder ? "Opening Base Price" : `Highest Bid: ${lot.highestBidder}`}
               </div>
             </div>
           </div>
@@ -527,11 +518,11 @@ export default function MockAuction({
                 disabled={lot.highestBidder === "You" || purse < nextBidAmount || nextBidAmount > lot.cap || mySquad.length >= 25}
                 className="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold px-4 py-2.5 rounded-xl cursor-pointer"
               >
-                {lot.highestBidder === "Base Price" ? `Bid ₹${nextBidAmount.toFixed(1)} Cr` : "Bid +₹0.5 Cr"}
+                {!lot.highestBidder ? `Bid ₹${nextBidAmount.toFixed(1)} Cr` : "Bid +₹0.5 Cr"}
               </button>
               <button
                 onClick={hammer}
-                disabled={lot.highestBidder === "Base Price"}
+                disabled={!lot.highestBidder}
                 className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold px-4 py-2.5 rounded-xl cursor-pointer"
               >
                 Hammer / Sold

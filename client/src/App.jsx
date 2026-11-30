@@ -307,7 +307,13 @@ export default function App() {
                 Checking saved Career Season progress...
               </div>
             ) : careerSubTab === "table" && careerStep !== "team_select" ? (
-              <PointsTable userId={authUser.userId} userTeam={userTeam} auctionYear={auctionYear} />
+              <PointsTable
+                userId={authUser.userId}
+                userTeam={userTeam}
+                auctionYear={auctionYear}
+                seasonData={seasonMeta}
+                onSeasonUpdate={setSeasonMeta}
+              />
             ) : (
               <>
                 {careerStep === "team_select" && (
@@ -386,6 +392,8 @@ export default function App() {
                     mySquad={mySquad}
                     careerXI={careerXI}
                     impactPlayer={impactPlayer}
+                    seasonData={seasonMeta}
+                    onSeasonUpdate={setSeasonMeta}
                     onNextMatch={handleNextCareerMatch}
                     onCareerNewSeason={handleCareerNewSeason}
                     onOpenTable={() => setCareerSubTab("table")}

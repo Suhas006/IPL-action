@@ -1,9 +1,11 @@
 import { io } from "socket.io-client";
 
-export const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
+export const API_URL = (import.meta.env.VITE_API_URL || "https://ipl-action.onrender.com").replace(/\/$/, "");
 export const socket = io(API_URL, {
   autoConnect: false,
-  transports: ["websocket", "polling"]
+  transports: ["polling", "websocket"],
+  reconnection: true,
+  timeout: 10000
 });
 
 export async function loginUser(username, favoriteTeam = "CSK") {

@@ -192,6 +192,8 @@ export default function MatchArena({
   auctionYear = "2025",
   careerXI = [],
   impactPlayer = null,
+  seasonData = null,
+  onSeasonUpdate,
   onNextMatch,
   onCareerNewSeason,
   onOpenTable
@@ -236,8 +238,12 @@ export default function MatchArena({
 
   const initialOpponent = TEAMS.find((t) => t !== userTeam) || "MI";
   const [soloOpponent, setSoloOpponent] = useState(initialOpponent);
-  const [season, setSeason] = useState(null);
+  const [season, setSeason] = useState(seasonData);
   const [simulatingLeague, setSimulatingLeague] = useState(false);
+
+  useEffect(() => {
+    if (seasonData) setSeason(seasonData);
+  }, [seasonData]);
 
   // Pre-match Coin Toss state (Solo)
   const [tossStage, setTossStage] = useState("call"); // "call" | "flipping" | "choose" | "result" | "done"
@@ -430,6 +436,7 @@ export default function MatchArena({
     fetchSeason(userId).then((s) => {
       if (!s) return;
       setSeason(s);
+      if (onSeasonUpdate) onSeasonUpdate(s);
       const next = getNextMatchInfo(s, userTeam);
       if (next?.opponent) setSoloOpponent(next.opponent);
     }).catch(() => {});
@@ -669,7 +676,10 @@ export default function MatchArena({
           nrrDelta: Math.max(0.1, Math.abs(firstScore - nextRuns) / 20)
         })
           .then((updatedSeason) => {
-            if (updatedSeason && updatedSeason.standings) setSeason(updatedSeason);
+            if (updatedSeason && updatedSeason.standings) {
+              setSeason(updatedSeason);
+              if (onSeasonUpdate) onSeasonUpdate(updatedSeason);
+            }
           })
           .catch(() => {})
           .finally(() => setSubmittingResult(false));
@@ -684,7 +694,10 @@ export default function MatchArena({
     setSimulatingLeague(true);
     try {
       const updated = await simulateRemainingLeague(userId);
-      if (updated && updated.standings) setSeason(updated);
+      if (updated && updated.standings) {
+        setSeason(updated);
+        if (onSeasonUpdate) onSeasonUpdate(updated);
+      }
     } catch (e) {}
     setSimulatingLeague(false);
   }
@@ -848,7 +861,12 @@ export default function MatchArena({
             userWon,
             nrrDelta: Math.max(0.1, Math.abs(curFirstScore - curRuns) / 20)
           })
-            .then((updatedSeason) => { if (updatedSeason && updatedSeason.standings) setSeason(updatedSeason); })
+            .then((updatedSeason) => {
+              if (updatedSeason && updatedSeason.standings) {
+                setSeason(updatedSeason);
+                if (onSeasonUpdate) onSeasonUpdate(updatedSeason);
+              }
+            })
             .catch(() => {})
             .finally(() => setSubmittingResult(false));
         }
@@ -881,7 +899,7 @@ export default function MatchArena({
     setSoloComment(lastText);
   }
 
-  function ensureSocketConnected(timeoutMs = 12000) {
+  function ensureSocketConnected(timeoutMs = 8000) {
     if (socket.connected) return Promise.resolve();
     setSocketStatus("connecting");
     return new Promise((resolve, reject) => {
@@ -891,7 +909,7 @@ export default function MatchArena({
         settled = true;
         socket.off("connect", onConnect);
         setSocketStatus("disconnected");
-        reject(new Error("Server connection timed out. Please try again."));
+        reject(new Error("Server waking up or unreachable — click Retry"));
       }, timeoutMs);
       function onConnect() {
         if (settled) return;
@@ -1729,7 +1747,19 @@ export default function MatchArena({
                   </span>
                 )}
               </div>
-              {privateStatus && !privateRoom && <div className="text-xs text-rose-400">{privateStatus}</div>}
+              {privateStatus && !privateRoom && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-rose-400">
+                  <span>{privateStatus}</span>
+                  {privateStatus.includes("Retry") && (
+                    <button
+                      onClick={() => (joinCode.trim() ? handleJoinPrivateRoom() : handleCreatePrivateRoom())}
+                      className="bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             {privateRoom && privateCode && <div ref={qrRef} className="bg-white p-2 rounded-lg shrink-0" />}
           </div>

@@ -2,17 +2,29 @@ import React, { useEffect, useState } from "react";
 import { getTeamsForYear } from "../data/players.js";
 import { fetchSeason, startNewSeason } from "../api/client.js";
 
-export default function PointsTable({ userId = "Guest", userTeam, auctionYear = "2025" }) {
-  const [season, setSeason] = useState(null);
+export default function PointsTable({ userId = "Guest", userTeam, auctionYear = "2025", seasonData = null, onSeasonUpdate }) {
+  const [season, setSeason] = useState(seasonData);
 
   useEffect(() => {
-    fetchSeason(userId).then(setSeason).catch(() => {});
+    if (seasonData) setSeason(seasonData);
+  }, [seasonData]);
+
+  useEffect(() => {
+    fetchSeason(userId)
+      .then((s) => {
+        if (s) {
+          setSeason(s);
+          if (onSeasonUpdate) onSeasonUpdate(s);
+        }
+      })
+      .catch(() => {});
   }, [userId, userTeam, auctionYear]);
 
   async function handleStartNewSeason() {
     try {
       const updated = await startNewSeason(userTeam, userId, "team_select", season?.auctionYear || auctionYear);
       setSeason(updated);
+      if (onSeasonUpdate) onSeasonUpdate(updated);
     } catch (e) {}
   }
 
