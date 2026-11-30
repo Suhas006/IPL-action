@@ -16,12 +16,13 @@ const { applyBallToRoom, createInningsState } = require("./utils/cricketEngine")
 
 const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
   .split(",")
-  .map((s) => s.trim())
+  .map((s) => s.trim().replace(/\/$/, ""))
   .filter(Boolean);
 
 const corsOptions = {
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes("*") || allowedOrigins.includes(origin)) {
+    const cleanOrigin = origin ? origin.replace(/\/$/, "") : "";
+    if (!origin || allowedOrigins.includes("*") || allowedOrigins.includes(cleanOrigin)) {
       return callback(null, true);
     }
     return callback(new Error("Not allowed by CORS"));

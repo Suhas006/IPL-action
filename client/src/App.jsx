@@ -132,6 +132,7 @@ export default function App() {
       setCaptainId("");
       setViceCaptainId("");
       setSeasonMeta(null);
+      setAuctionYear("2025");
       setUserTeam("CSK");
       setAuthUser(null);
       setLoggingOut(false);
@@ -306,7 +307,7 @@ export default function App() {
                 Checking saved Career Season progress...
               </div>
             ) : careerSubTab === "table" && careerStep !== "team_select" ? (
-              <PointsTable userId={authUser.userId} userTeam={userTeam} />
+              <PointsTable userId={authUser.userId} userTeam={userTeam} auctionYear={auctionYear} />
             ) : (
               <>
                 {careerStep === "team_select" && (
@@ -379,6 +380,7 @@ export default function App() {
                 {(careerStep === "match" || careerStep === "champion") && (
                   <MatchArena
                     careerMode
+                    auctionYear={auctionYear}
                     userId={authUser.userId}
                     userTeam={userTeam}
                     mySquad={mySquad}

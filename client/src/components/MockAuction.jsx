@@ -6,11 +6,37 @@ const AI_TEAMS = ["CSK", "MI", "RCB", "KKR", "SRH", "RR"];
 const MEGA_YEARS = new Set(["2008", "2011", "2014", "2018", "2022", "2025"]);
 const IPL_YEARS = Array.from({ length: 2026 - 2008 + 1 }, (_, i) => String(2008 + i)).reverse();
 
+const TEAM_ALIASES = {
+  DD: ["DD", "DC"],
+  DC: ["DC", "DD"],
+  KXIP: ["KXIP", "PBKS"],
+  PBKS: ["PBKS", "KXIP"],
+  DCH: ["DCH", "SRH"],
+  SRH: ["SRH", "DCH"]
+};
+
 function getEraHighlight(highlight, yrNum) {
   if (!highlight) return "";
   const years = highlight.match(/\b(20\d{2})\b/g);
   if (years && years.some((y) => Number(y) > yrNum)) return "";
+  if (yrNum < 2022 && /(All-time|Titles as Captain|IPL Titles|career|\+)/i.test(highlight)) {
+    return "";
+  }
   return highlight;
+}
+
+function makeLot(player, overseasCap) {
+  const base = Number(player.price) || 1.5;
+  const isOverseas = player.country !== "India";
+  const cap = isOverseas ? overseasCap : 30.0;
+  const aiMax = Math.min(cap, +(base + 3.5 + Math.floor(Math.random() * 12) * 0.5).toFixed(1));
+  let currentBid = base;
+  let highestBidder = "Base Price";
+  if (Math.random() < 0.55 && currentBid + 0.5 <= aiMax) {
+    currentBid = +(currentBid + 0.5).toFixed(1);
+    highestBidder = AI_TEAMS[Math.floor(Math.random() * AI_TEAMS.length)];
+  }
+  return { player, currentBid, highestBidder, aiMax, cap };
 }
 
 export default function MockAuction({
@@ -30,9 +56,10 @@ export default function MockAuction({
   const [retainedIds, setRetainedIds] = useState([]);
   const [purse, setPurse] = useState(120.0);
   const [aiSoldIds, setAiSoldIds] = useState([]);
+  const [auctionQueue, setAuctionQueue] = useState([]);
+  const [queueIdx, setQueueIdx] = useState(0);
   const [lot, setLot] = useState(null);
-  const [auctionSearch, setAuctionSearch] = useState("");
-  const [teamFilter, setTeamFilter] = useState("ALL");
+  const [hammerFlash, setHammerFlash] = useState(null); // { status: "SOLD" | "UNSOLD", text: string }
   const [allPlayers, setAllPlayers] = useState(PLAYERS);
   const [autoDraftSummary, setAutoDraftSummary] = useState(null);
 
@@ -86,15 +113,6 @@ export default function MockAuction({
     [allPlayers, yrNum]
   );
 
-const TEAM_ALIASES = {
-  DD: ["DD", "DC"],
-  DC: ["DC", "DD"],
-  KXIP: ["KXIP", "PBKS"],
-  PBKS: ["PBKS", "KXIP"],
-  DCH: ["DCH", "SRH"],
-  SRH: ["SRH", "DCH"]
-};
-
   // Strict era + locked team retention pool
   const retentionPool = useMemo(() => {
     if (maxRetentions === 0) return [];
@@ -102,6 +120,18 @@ const TEAM_ALIASES = {
     const aliases = new Set(TEAM_ALIASES[lockedTeam] || [lockedTeam]);
     return yearPool.filter((p) => aliases.has(p.team));
   }, [lockedTeam, yearPool, maxRetentions]);
+
+  // Initialize one-by-one auction queue when entering live phase
+  useEffect(() => {
+    if (phase !== "live") return;
+    if (auctionQueue.length === 0 && !autoDraftSummary) {
+      const taken = new Set([...mySquad.map((p) => p.id), ...aiSoldIds]);
+      const shuffled = [...yearPool.filter((p) => !taken.has(p.id))].sort(() => Math.random() - 0.5);
+      setAuctionQueue(shuffled);
+      setQueueIdx(0);
+      setLot(shuffled[0] ? makeLot(shuffled[0], overseasCap) : null);
+    }
+  }, [phase, yearPool, mySquad, aiSoldIds, auctionQueue.length, autoDraftSummary, overseasCap]);
 
   function toggleRetain(id) {
     if (maxRetentions === 0) return;
@@ -120,13 +150,77 @@ const TEAM_ALIASES = {
         paid: RETENTION_SLABS[idx] || 4,
         retained: true
       }));
+    const retainedSet = new Set(retainedPlayers.map((p) => p.id));
+    const shuffled = [...yearPool.filter((p) => !retainedSet.has(p.id))].sort(() => Math.random() - 0.5);
     setMySquad(retainedPlayers);
     setPurse(+(maxPurse - retentionCost).toFixed(1));
     setAiSoldIds([]);
-    setLot(null);
+    setAuctionQueue(shuffled);
+    setQueueIdx(0);
+    setLot(shuffled[0] ? makeLot(shuffled[0], overseasCap) : null);
     setAutoDraftSummary(null);
+    setHammerFlash(null);
     setPhase("live");
     if (onEnterAuction) onEnterAuction(retainedPlayers);
+  }
+
+  function advanceToNextLot(nextIndex) {
+    if (nextIndex < auctionQueue.length) {
+      setQueueIdx(nextIndex);
+      setLot(makeLot(auctionQueue[nextIndex], overseasCap));
+    } else {
+      setLot(null);
+    }
+  }
+
+  function raiseBid() {
+    if (!lot || hammerFlash) return;
+    if (mySquad.length >= 25) return;
+    let next = lot.highestBidder === "Base Price" ? lot.currentBid : +(lot.currentBid + 0.5).toFixed(1);
+    if (purse < next || next > lot.cap) return;
+    let bidder = "You";
+    if (next + 0.5 <= lot.aiMax && Math.random() < 0.65) {
+      next = +(next + 0.5).toFixed(1);
+      bidder = AI_TEAMS[Math.floor(Math.random() * AI_TEAMS.length)];
+    }
+    setLot({ ...lot, currentBid: next, highestBidder: bidder });
+  }
+
+  function hammer() {
+    if (!lot || hammerFlash) return;
+    const isSoldToYou = lot.highestBidder === "You";
+    const isUnsold = lot.highestBidder === "Base Price";
+
+    if (isSoldToYou) {
+      setPurse((p) => +(p - lot.currentBid).toFixed(1));
+      setMySquad((prev) => [...prev, { ...lot.player, paid: lot.currentBid, retained: false }]);
+      setHammerFlash({ status: "SOLD", text: `SOLD to ${lockedTeam || "You"} for ₹${lot.currentBid.toFixed(1)} Cr!` });
+    } else if (!isUnsold) {
+      setAiSoldIds((prev) => [...prev, lot.player.id]);
+      setHammerFlash({ status: "SOLD", text: `SOLD to ${lot.highestBidder} for ₹${lot.currentBid.toFixed(1)} Cr!` });
+    } else {
+      setHammerFlash({ status: "UNSOLD", text: `${lot.player.name} went UNSOLD!` });
+    }
+
+    setTimeout(() => {
+      setHammerFlash(null);
+      advanceToNextLot(queueIdx + 1);
+    }, 650);
+  }
+
+  function passLot() {
+    if (!lot || hammerFlash) return;
+    const aiWinner = lot.highestBidder !== "You" && lot.highestBidder !== "Base Price" ? lot.highestBidder : null;
+    if (aiWinner) {
+      setAiSoldIds((prev) => [...prev, lot.player.id]);
+      setHammerFlash({ status: "SOLD", text: `SOLD to ${aiWinner} for ₹${lot.currentBid.toFixed(1)} Cr` });
+    } else {
+      setHammerFlash({ status: "UNSOLD", text: `${lot.player.name} skipped (UNSOLD)` });
+    }
+    setTimeout(() => {
+      setHammerFlash(null);
+      advanceToNextLot(queueIdx + 1);
+    }, 500);
   }
 
   function autoCompleteAuction() {
@@ -194,6 +288,7 @@ const TEAM_ALIASES = {
     setPurse(remainingPurse);
     setAiSoldIds((prev) => [...prev, ...aiIds]);
     setLot(null);
+    setHammerFlash(null);
     setAutoDraftSummary({
       count: baseSquad.length,
       overseasCount,
@@ -202,43 +297,6 @@ const TEAM_ALIASES = {
     });
     setPhase("live");
     if (phase === "setup" && onEnterAuction) onEnterAuction(baseSquad);
-  }
-
-  function startLot(player) {
-    if (mySquad.length >= 25 || purse < player.price) return;
-    const isOverseas = player.country !== "India";
-    const cap = isOverseas ? overseasCap : 30.0;
-    const aiMax = Math.min(cap, +(player.price + 4.0 + Math.floor(Math.random() * 12) * 0.5).toFixed(1));
-    let currentBid = player.price;
-    let highestBidder = "You";
-    if (Math.random() < 0.7 && currentBid + 0.5 <= aiMax) {
-      currentBid = +(currentBid + 0.5).toFixed(1);
-      highestBidder = AI_TEAMS[Math.floor(Math.random() * AI_TEAMS.length)];
-    }
-    setLot({ player, currentBid, highestBidder, aiMax, cap });
-  }
-
-  function raiseBid() {
-    if (!lot) return;
-    let next = +(lot.currentBid + 0.5).toFixed(1);
-    if (purse < next || next > lot.cap) return;
-    let bidder = "You";
-    if (next + 0.5 <= lot.aiMax && Math.random() < 0.65) {
-      next = +(next + 0.5).toFixed(1);
-      bidder = AI_TEAMS[Math.floor(Math.random() * AI_TEAMS.length)];
-    }
-    setLot({ ...lot, currentBid: next, highestBidder: bidder });
-  }
-
-  function hammer() {
-    if (!lot) return;
-    if (lot.highestBidder === "You") {
-      setPurse((p) => +(p - lot.currentBid).toFixed(1));
-      setMySquad((prev) => [...prev, { ...lot.player, paid: lot.currentBid, retained: false }]);
-    } else {
-      setAiSoldIds((prev) => [...prev, lot.player.id]);
-    }
-    setLot(null);
   }
 
   const canProceed = mySquad.length >= 11;
@@ -358,16 +416,11 @@ const TEAM_ALIASES = {
     );
   }
 
-  const boughtIds = new Set(mySquad.map((p) => p.id));
-  const available = yearPool.filter((p) => {
-    if (boughtIds.has(p.id) || aiSoldIds.includes(p.id)) return false;
-    if (teamFilter !== "ALL" && p.team !== teamFilter) return false;
-    if (auctionSearch.trim()) {
-      const q = auctionSearch.trim().toLowerCase();
-      return p.name.toLowerCase().includes(q) || p.country.toLowerCase().includes(q) || p.role.toLowerCase().includes(q);
-    }
-    return true;
-  });
+  const nextBidAmount = lot
+    ? lot.highestBidder === "Base Price"
+      ? lot.currentBid
+      : +(lot.currentBid + 0.5).toFixed(1)
+    : 0;
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
@@ -377,12 +430,12 @@ const TEAM_ALIASES = {
             {lockedTeam ? `${lockedTeam} • ` : ""}IPL {auctionYear} {auctionType === "mega" ? "Mega" : "Mini"} Auction
           </h2>
           <div className="text-xs text-emerald-400 font-semibold">
-            Purse Left: ₹{purse.toFixed(1)} Cr • Squad: {mySquad.length}/11 min
+            Purse Left: ₹{purse.toFixed(1)} Cr • Squad: {mySquad.length}/11 min • Lot {Math.min(queueIdx + 1, auctionQueue.length)}/{auctionQueue.length}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={autoCompleteAuction} className="text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg cursor-pointer">
-            Auto-Complete Auction
+            Auto-Complete Remaining
           </button>
           {onProceedToMatch && (
             <button
@@ -434,60 +487,86 @@ const TEAM_ALIASES = {
         </div>
       )}
 
-      {lot && (
-        <div className="bg-slate-950 border border-indigo-500/40 rounded-xl p-4 space-y-3">
+      {!autoDraftSummary && lot && (
+        <div className="bg-slate-950 border border-indigo-500/50 rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap justify-between items-start gap-3">
-            <div>
-              <span className="text-[10px] uppercase tracking-wider text-indigo-300 font-semibold">On the Auction Block</span>
-              <h3 className="text-lg font-bold text-white">{lot.player.name}</h3>
-              <div className="text-xs text-slate-300">{lot.player.country} • {lot.player.role} ({lot.player.style}) • Team: {lot.player.team} • Active: {lot.player.fromYear || 2008}–{lot.player.toYear || 2026}</div>
+            <div className="space-y-1">
+              <span className="text-[10px] uppercase tracking-wider text-indigo-300 font-bold">
+                On the Auction Block • Player {queueIdx + 1} of {auctionQueue.length}
+              </span>
+              <h3 className="text-xl font-extrabold text-white">{lot.player.name}</h3>
+              <div className="text-xs text-slate-300">
+                {lot.player.country} • {lot.player.role} ({lot.player.style}) • Base: ₹{Number(lot.player.price || 1.5).toFixed(1)} Cr
+              </div>
               {getEraHighlight(lot.player.highlight, yrNum) && (
-                <div className="text-xs text-amber-300 mt-1">{getEraHighlight(lot.player.highlight, yrNum)}</div>
+                <div className="text-xs text-amber-300">{getEraHighlight(lot.player.highlight, yrNum)}</div>
               )}
             </div>
             <div className="text-right">
-              <div className="text-xl font-extrabold text-emerald-400">₹{lot.currentBid.toFixed(1)} Cr</div>
-              <div className="text-xs text-slate-400">Highest: {lot.highestBidder}</div>
+              <div className="text-2xl font-extrabold text-emerald-400">₹{lot.currentBid.toFixed(1)} Cr</div>
+              <div className="text-xs text-slate-400">
+                {lot.highestBidder === "Base Price" ? "Opening Base Price" : `Highest Bid: ${lot.highestBidder}`}
+              </div>
             </div>
           </div>
-          <div className="flex gap-2">
-            <button onClick={raiseBid} disabled={lot.highestBidder === "You" || purse < lot.currentBid + 0.5} className="bg-emerald-600 disabled:bg-slate-800 text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer">
-              Bid +₹0.5 Cr
-            </button>
-            <button onClick={hammer} className="bg-indigo-600 text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer">
-              Hammer / Sold
-            </button>
-          </div>
+
+          {hammerFlash ? (
+            <div
+              className={`rounded-xl p-3 text-center text-sm font-extrabold tracking-wide animate-pulse border ${
+                hammerFlash.status === "SOLD"
+                  ? "bg-emerald-950/70 border-emerald-500 text-emerald-300"
+                  : "bg-rose-950/70 border-rose-500 text-rose-300"
+              }`}
+            >
+              🔨 {hammerFlash.text}
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={raiseBid}
+                disabled={lot.highestBidder === "You" || purse < nextBidAmount || nextBidAmount > lot.cap || mySquad.length >= 25}
+                className="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold px-4 py-2.5 rounded-xl cursor-pointer"
+              >
+                {lot.highestBidder === "Base Price" ? `Bid ₹${nextBidAmount.toFixed(1)} Cr` : "Bid +₹0.5 Cr"}
+              </button>
+              <button
+                onClick={hammer}
+                disabled={lot.highestBidder === "Base Price"}
+                className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold px-4 py-2.5 rounded-xl cursor-pointer"
+              >
+                Hammer / Sold
+              </button>
+              <button
+                onClick={passLot}
+                className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-4 py-2.5 rounded-xl cursor-pointer"
+              >
+                Pass / Skip →
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {available.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-semibold uppercase text-slate-400">IPL {auctionYear} Players ({available.length} shown)</div>
-            <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-              <input value={auctionSearch} onChange={(e) => setAuctionSearch(e.target.value)} placeholder="Search name or country..." className="flex-1 sm:flex-initial min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs" />
-              <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                <option value="ALL">All Teams</option>
-                {eraTeams.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </div>
+      {!autoDraftSummary && !lot && (
+        <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 text-center space-y-2">
+          <div className="text-sm font-bold text-white">Auction Pool Complete</div>
+          <p className="text-xs text-slate-400">
+            You drafted {mySquad.length} players with ₹{purse.toFixed(1)} Cr remaining.
+          </p>
+        </div>
+      )}
+
+      {mySquad.length > 0 && !autoDraftSummary && (
+        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Your Drafted Squad ({mySquad.length})
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
-            {available.map((p) => {
-              const hl = getEraHighlight(p.highlight, yrNum);
-              return (
-                <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3">
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-white truncate">{p.name} ({p.country})</div>
-                    <div className="text-[11px] text-slate-400 truncate">
-                      {p.role} • Base ₹{Number(p.price || 2).toFixed(1)} Cr{hl ? ` • ${hl}` : ""}
-                    </div>
-                  </div>
-                  <button onClick={() => startLot(p)} className="bg-emerald-600 text-white text-xs px-3 py-1.5 rounded-lg shrink-0 cursor-pointer">Bid</button>
-                </div>
-              );
-            })}
+          <div className="flex flex-wrap gap-1.5">
+            {mySquad.map((p) => (
+              <span key={p.id} className="text-[11px] bg-slate-900 border border-slate-700 text-slate-200 px-2.5 py-1 rounded-lg">
+                {p.name} ({p.role}) • ₹{Number(p.paid || p.price || 2).toFixed(1)} Cr
+              </span>
+            ))}
           </div>
         </div>
       )}

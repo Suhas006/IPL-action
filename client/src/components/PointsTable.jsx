@@ -2,26 +2,30 @@ import React, { useEffect, useState } from "react";
 import { getTeamsForYear } from "../data/players.js";
 import { fetchSeason, startNewSeason } from "../api/client.js";
 
-export default function PointsTable({ userId = "Guest", userTeam }) {
+export default function PointsTable({ userId = "Guest", userTeam, auctionYear = "2025" }) {
   const [season, setSeason] = useState(null);
 
   useEffect(() => {
     fetchSeason(userId).then(setSeason).catch(() => {});
-  }, [userId, userTeam]);
+  }, [userId, userTeam, auctionYear]);
 
   async function handleStartNewSeason() {
     try {
-      const updated = await startNewSeason(userTeam, userId, "team_select", season?.auctionYear || "2025");
+      const updated = await startNewSeason(userTeam, userId, "team_select", season?.auctionYear || auctionYear);
       setSeason(updated);
     } catch (e) {}
   }
 
+  const displayYear = season?.auctionYear || auctionYear;
   const activeTeams = season?.activeTeams?.length
     ? season.activeTeams
-    : getTeamsForYear(season?.auctionYear || "2025");
+    : getTeamsForYear(displayYear);
+  const activeSet = new Set(activeTeams);
 
   const rows = season?.standings
-    ? Object.values(season.standings).sort((a, b) => (b.pts - a.pts) || (b.nrr - a.nrr))
+    ? Object.values(season.standings)
+        .filter((r) => activeSet.has(r.team))
+        .sort((a, b) => (b.pts - a.pts) || (b.nrr - a.nrr))
     : activeTeams.map((t) => ({ team: t, played: 0, won: 0, lost: 0, nrr: 0, pts: 0 }));
 
   const playoffs = season?.playoffSemi || {};
@@ -33,7 +37,7 @@ export default function PointsTable({ userId = "Guest", userTeam }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-white">
-              IPL {season?.auctionYear || "2025"} Points Table ({activeTeams.length} Teams • 14 League Matches)
+              IPL {displayYear} Points Table ({activeTeams.length} Teams • 14 League Matches)
             </h2>
             <p className="text-xs text-slate-400">
               Top 4 qualify after 14 league matches for Qualifier 1, Eliminator, Qualifier 2 &amp; Final.

@@ -31,7 +31,16 @@ function withBatterForm(b) {
   };
 }
 
-function getTeamBatters(team, squad = [], excludeNames = []) {
+function isPlayerValidForYear(name, yrNum) {
+  if (!yrNum) return true;
+  const found = PLAYERS.find((p) => p.name.toLowerCase() === String(name || "").toLowerCase());
+  if (found) {
+    return (!found.fromYear || yrNum >= found.fromYear) && (!found.toYear || yrNum <= found.toYear);
+  }
+  return yrNum >= 2020;
+}
+
+function getTeamBatters(team, squad = [], excludeNames = [], yrNum = 2025) {
   const excluded = new Set(excludeNames.map((n) => n.toLowerCase()));
   if (Array.isArray(squad) && squad.length >= 2) {
     const ordered = [
@@ -42,23 +51,48 @@ function getTeamBatters(team, squad = [], excludeNames = []) {
     const rosterPad = [
       ...(TEAM_ROSTERS[team]?.batters || []),
       ...(TEAM_ROSTERS[team]?.bowlers || [])
-    ].filter((p) => !squadNames.has(p.name.toLowerCase()));
-    return [...ordered, ...rosterPad].slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Bowler", style: b.style || "" }));
+    ].filter((p) => !squadNames.has(p.name.toLowerCase()) && isPlayerValidForYear(p.name, yrNum));
+    const eraPad = PLAYERS.filter(
+      (p) =>
+        (!p.fromYear || yrNum >= p.fromYear) &&
+        (!p.toYear || yrNum <= p.toYear) &&
+        !squadNames.has(p.name.toLowerCase()) &&
+        !rosterPad.some((r) => r.name.toLowerCase() === p.name.toLowerCase())
+    ).map((p) => ({ name: p.name, role: p.role, style: p.style }));
+    return [...ordered, ...rosterPad, ...eraPad].slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Bowler", style: b.style || "" }));
   }
+
+  const eraTeamPlayers = PLAYERS.filter(
+    (p) =>
+      p.team === team &&
+      (!p.fromYear || yrNum >= p.fromYear) &&
+      (!p.toYear || yrNum <= p.toYear) &&
+      !excluded.has(p.name.toLowerCase())
+  ).map((p) => ({ name: p.name, role: p.role, style: p.style || "" }));
+
   const roster = TEAM_ROSTERS[team] || TEAM_ROSTERS.CSK;
-  const base = [...roster.batters, ...roster.bowlers].filter(
-    (b) => !excluded.has(b.name.toLowerCase())
+  const rosterEra = [...roster.batters, ...roster.bowlers].filter(
+    (b) =>
+      !excluded.has(b.name.toLowerCase()) &&
+      isPlayerValidForYear(b.name, yrNum) &&
+      !eraTeamPlayers.some((ep) => ep.name.toLowerCase() === b.name.toLowerCase())
   );
-  if (base.length >= 11) return base.slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Bowler", style: b.style || "" }));
+
+  const combined = [...eraTeamPlayers, ...rosterEra];
+  if (combined.length >= 11) {
+    return combined.slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Bowler", style: b.style || "" }));
+  }
   const extras = PLAYERS.filter(
     (p) =>
+      (!p.fromYear || yrNum >= p.fromYear) &&
+      (!p.toYear || yrNum <= p.toYear) &&
       !excluded.has(p.name.toLowerCase()) &&
-      !base.some((b) => b.name.toLowerCase() === p.name.toLowerCase())
-  ).map((p) => ({ name: p.name, role: p.role, style: p.style }));
-  return [...base, ...extras].slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Batter", style: b.style || "" }));
+      !combined.some((b) => b.name.toLowerCase() === p.name.toLowerCase())
+  ).map((p) => ({ name: p.name, role: p.role, style: p.style || "" }));
+  return [...combined, ...extras].slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Batter", style: b.style || "" }));
 }
 
-function getTeamBowlers(team, excludeNames = [], userSquad = []) {
+function getTeamBowlers(team, excludeNames = [], userSquad = [], yrNum = 2025) {
   const excluded = new Set(excludeNames.map((n) => n.toLowerCase()));
   if (Array.isArray(userSquad) && userSquad.length >= 2) {
     const squadBowlers = userSquad
@@ -71,23 +105,35 @@ function getTeamBowlers(team, excludeNames = [], userSquad = []) {
       .map((p, idx) => ({ id: p.id || `sq-bw-${idx}`, name: p.name, style: p.style || "Right-arm Fast", role: p.role }));
     if (squadBowlers.length >= 3) return squadBowlers;
   }
-  const primary = (TEAM_ROSTERS[team]?.bowlers || BOWLERS).filter(
-    (bw) => !excluded.has(bw.name.toLowerCase())
-  );
-  if (primary.length >= 3) return primary;
-  const fallback = [
-    ...BOWLERS,
-    ...PLAYERS.filter((p) => p.role === "Bowler" || p.role === "All-Rounder").map((p) => ({
-      id: p.id,
-      name: p.name,
-      style: p.style,
-      role: p.role
-    }))
-  ].filter(
+
+  const eraTeamBowlers = PLAYERS.filter(
+    (p) =>
+      p.team === team &&
+      (p.role === "Bowler" || p.role === "All-Rounder") &&
+      (!p.fromYear || yrNum >= p.fromYear) &&
+      (!p.toYear || yrNum <= p.toYear) &&
+      !excluded.has(p.name.toLowerCase())
+  ).map((p) => ({ id: p.id, name: p.name, style: p.style, role: p.role }));
+
+  const rosterBowlers = (TEAM_ROSTERS[team]?.bowlers || []).filter(
     (bw) =>
       !excluded.has(bw.name.toLowerCase()) &&
-      !primary.some((p) => p.name.toLowerCase() === bw.name.toLowerCase())
+      isPlayerValidForYear(bw.name, yrNum) &&
+      !eraTeamBowlers.some((eb) => eb.name.toLowerCase() === bw.name.toLowerCase())
   );
+
+  const primary = [...eraTeamBowlers, ...rosterBowlers];
+  if (primary.length >= 3) return primary.slice(0, 5);
+
+  const fallback = PLAYERS.filter(
+    (p) =>
+      (p.role === "Bowler" || p.role === "All-Rounder") &&
+      (!p.fromYear || yrNum >= p.fromYear) &&
+      (!p.toYear || yrNum <= p.toYear) &&
+      !excluded.has(p.name.toLowerCase()) &&
+      !primary.some((eb) => eb.name.toLowerCase() === p.name.toLowerCase())
+  ).map((p) => ({ id: p.id, name: p.name, style: p.style, role: p.role }));
+
   return [...primary, ...fallback].slice(0, 5);
 }
 
@@ -143,12 +189,14 @@ export default function MatchArena({
   onChangeTeam,
   mySquad = [],
   careerMode = false,
+  auctionYear = "2025",
   careerXI = [],
   impactPlayer = null,
   onNextMatch,
   onCareerNewSeason,
   onOpenTable
 }) {
+  const matchYearNum = careerMode ? Number(auctionYear || 2025) : 2025;
   const [mode, setMode] = useState("solo"); // "solo" | "private" | "online"
   const activeUserSquad = careerMode && Array.isArray(careerXI) && careerXI.length >= 2 ? careerXI : mySquad;
   const validImpactPlayer =
@@ -232,13 +280,14 @@ export default function MatchArena({
   const battingTeam = isUserBatting ? soloUserTeam : soloOppTeam;
   const bowlingTeam = isUserBatting ? soloOppTeam : soloUserTeam;
   const activeBowlersList = isUserBatting
-    ? getTeamBowlers(bowlingTeam, [...batters.map((b) => b.name), ...mySquadNames])
+    ? getTeamBowlers(bowlingTeam, [...batters.map((b) => b.name), ...mySquadNames], [], matchYearNum)
     : getTeamBowlers(
         bowlingTeam,
         batters.map((b) => b.name),
         impactUsed && validImpactPlayer
           ? [...activeUserSquad, validImpactPlayer]
-          : activeUserSquad
+          : activeUserSquad,
+        matchYearNum
       );
 
   const [activeBowlerId, setActiveBowlerId] = useState(() => activeBowlersList[0]?.id || BOWLERS[0].id);
@@ -304,12 +353,12 @@ export default function MatchArena({
 
   function configureInnings1Lineup(batsFirst, oppTeam = soloOppTeam) {
     const lineup = batsFirst
-      ? getTeamBatters(soloUserTeam, activeUserSquad)
-      : getTeamBatters(oppTeam, [], mySquadNames);
+      ? getTeamBatters(soloUserTeam, activeUserSquad, [], matchYearNum)
+      : getTeamBatters(oppTeam, [], mySquadNames, matchYearNum);
     const bowlTeam = batsFirst ? oppTeam : soloUserTeam;
     const oppBowlers = batsFirst
-      ? getTeamBowlers(bowlTeam, [...lineup.map((b) => b.name), ...mySquadNames])
-      : getTeamBowlers(bowlTeam, lineup.map((b) => b.name), activeUserSquad);
+      ? getTeamBowlers(bowlTeam, [...lineup.map((b) => b.name), ...mySquadNames], [], matchYearNum)
+      : getTeamBowlers(bowlTeam, lineup.map((b) => b.name), activeUserSquad, matchYearNum);
     setBatters(lineup.map(withBatterForm));
     setStrikerIdx(0);
     setNonStrikerIdx(1);
@@ -552,11 +601,11 @@ export default function MatchArena({
       const inn2BatTeam = nextIsUserBatting ? userTeam : soloOpponent;
       const inn2BowlTeam = nextIsUserBatting ? soloOpponent : userTeam;
       const inn2Lineup = nextIsUserBatting
-        ? getTeamBatters(userTeam, mySquad)
-        : getTeamBatters(soloOpponent, [], mySquadNames);
+        ? getTeamBatters(soloUserTeam, activeUserSquad, [], matchYearNum)
+        : getTeamBatters(soloOppTeam, [], mySquadNames, matchYearNum);
       const inn2Bowlers = nextIsUserBatting
-        ? getTeamBowlers(inn2BowlTeam, [...inn2Lineup.map((b) => b.name), ...mySquadNames])
-        : getTeamBowlers(inn2BowlTeam, inn2Lineup.map((b) => b.name), mySquad);
+        ? getTeamBowlers(inn2BowlTeam, [...inn2Lineup.map((b) => b.name), ...mySquadNames], [], matchYearNum)
+        : getTeamBowlers(inn2BowlTeam, inn2Lineup.map((b) => b.name), activeUserSquad, matchYearNum);
       const inn1BowlerSummary = activeBowlersList.map((bw) => ({
         name: bw.name,
         runs: updatedBowlerRuns[bw.id] || 0,
@@ -684,50 +733,224 @@ export default function MatchArena({
     resetSolo(TEAMS.find((t) => t !== newTeam) || "MI");
   }
 
-  function handleCreatePrivateRoom() {
-    setPrivateStatus("Connecting to server...");
-    setPrivateRole("host");
-    if (!socket.connected) {
-      setSocketStatus("connecting");
-      socket.connect();
-    }
-    socket.emit(
-      "create_room",
-      { hostName: privateHostTeam, hostTeam: privateHostTeam, matchYear: privateYear, matchOvers: privateOvers },
-      (res) => {
-        if (res?.ok && res.room) {
-          setPrivateRole(res.role || "host");
-          setPrivateCode(res.room.code);
-          setPrivateRoom(res.room);
-          setPrivateStatus("Waiting for friend to join...");
-        } else if (res && !res.ok) {
-          setPrivateStatus(res.message || "Could not create room.");
-        }
+  function simulateBalls(count) {
+    if (soloOver || tossStage !== "done") return;
+    let curInnings = innings;
+    let curRuns = runs;
+    let curWkts = wickets;
+    let curBalls = balls;
+    let curFirstScore = firstScore;
+    let curFirstWickets = firstWickets;
+    let curTarget = target;
+    let curBatters = batters.map((b) => ({ ...b }));
+    let curStriker = strikerIdx;
+    let curNonStriker = nonStrikerIdx;
+    let curNext = nextIdx;
+    let curBowlers = activeBowlersList;
+    let curBowlerId = activeBowlerId;
+    let curLastBowlerId = lastOverBowlerId;
+    let curBBalls = { ...bowlerBalls };
+    let curBRuns = { ...bowlerRuns };
+    let curBWkts = { ...bowlerWickets };
+    let curInn1Batters = firstInningsBatters;
+    let curInn1Bowlers = firstInningsBowlers;
+    let curOverBalls = [...currentOverBalls];
+    let lastText = soloComment;
+    let finished = false;
+
+    for (let step = 0; step < count && !finished; step++) {
+      const battingNow = (curInnings === 1 && userBatsFirst) || (curInnings === 2 && !userBatsFirst);
+      const action = battingNow ? ["defend", "1", "4", "6"][Math.floor(Math.random() * 4)] : "Yorker";
+      const strikerObj = curBatters[curStriker] || {};
+      const bowlerObj = curBowlers.find((b) => b.id === curBowlerId) || curBowlers[0] || { name: "Bowler", role: "Bowler" };
+      const outcome = resolveSkillOutcome({
+        action,
+        striker: strikerObj,
+        bowler: { ...bowlerObj, bowlRating: getBaseBowlingRating(bowlerObj) },
+        totalBalls: curBalls,
+        matchOvers
+      });
+
+      curBalls += 1;
+      curBatters[curStriker].balls += 1;
+      const lbl = outcome.isWicket ? "W" : String(outcome.runs);
+      curOverBalls = curBalls % 6 === 1 ? [lbl] : [...curOverBalls, lbl];
+
+      if (outcome.isWicket) {
+        curWkts += 1;
+        curBatters[curStriker].out = true;
+        if (curNext < curBatters.length) { curStriker = curNext; curNext += 1; }
+      } else {
+        curRuns += outcome.runs;
+        curBatters[curStriker].runs += outcome.runs;
+        if (outcome.runs === 4) curBatters[curStriker].fours += 1;
+        if (outcome.runs === 6) curBatters[curStriker].sixes += 1;
+        if (outcome.runs % 2 === 1) { const t = curStriker; curStriker = curNonStriker; curNonStriker = t; }
       }
-    );
+
+      curBBalls[curBowlerId] = (curBBalls[curBowlerId] || 0) + 1;
+      curBRuns[curBowlerId] = (curBRuns[curBowlerId] || 0) + (outcome.isWicket ? 0 : outcome.runs);
+      curBWkts[curBowlerId] = (curBWkts[curBowlerId] || 0) + (outcome.isWicket ? 1 : 0);
+
+      const innEnded = curBalls >= maxBalls || curWkts >= curBatters.length - 1;
+      const matchEndedNow = curInnings === 2 && (curRuns >= curTarget || innEnded);
+
+      if (!innEnded && !matchEndedNow && curBalls % 6 === 0 && curBalls < maxBalls) {
+        const t = curStriker; curStriker = curNonStriker; curNonStriker = t;
+        curLastBowlerId = curBowlerId;
+        const nextBw = curBowlers.find((b) => b.id !== curLastBowlerId && (curBBalls[b.id] || 0) < maxBowlerOvers * 6);
+        if (nextBw) curBowlerId = nextBw.id;
+      }
+
+      if (curInnings === 1 && innEnded) {
+        const nextUserBat = !userBatsFirst;
+        const inn2BowlTeam = nextUserBat ? soloOppTeam : soloUserTeam;
+        const inn2Lineup = nextUserBat
+          ? getTeamBatters(soloUserTeam, activeUserSquad, [], matchYearNum)
+          : getTeamBatters(soloOppTeam, [], mySquadNames, matchYearNum);
+        const inn2Bowlers = nextUserBat
+          ? getTeamBowlers(inn2BowlTeam, [...inn2Lineup.map((b) => b.name), ...mySquadNames], [], matchYearNum)
+          : getTeamBowlers(inn2BowlTeam, inn2Lineup.map((b) => b.name), activeUserSquad, matchYearNum);
+
+        curInn1Batters = curBatters;
+        curInn1Bowlers = curBowlers.map((bw) => ({ name: bw.name, runs: curBRuns[bw.id] || 0, wickets: curBWkts[bw.id] || 0 }));
+        curFirstScore = curRuns;
+        curFirstWickets = curWkts;
+        curTarget = curRuns + 1;
+        curInnings = 2;
+        curRuns = 0; curWkts = 0; curBalls = 0;
+        curOverBalls = [];
+        curBatters = inn2Lineup.map(withBatterForm);
+        curStriker = 0; curNonStriker = 1; curNext = 2;
+        curBowlers = inn2Bowlers;
+        curLastBowlerId = null;
+        curBBalls = {}; curBRuns = {}; curBWkts = {};
+        curBowlerId = inn2Bowlers[0]?.id || BOWLERS[0].id;
+        lastText = `1st Innings ended at ${curFirstScore}/${curFirstWickets}! Target: ${curTarget}`;
+      } else if (matchEndedNow) {
+        finished = true;
+        const chased = curRuns >= curTarget;
+        const userWon = userBatsFirst ? !chased : chased;
+        const wktsRem = Math.max(1, curBatters.length - 1 - curWkts);
+        lastText = userWon
+          ? userBatsFirst
+            ? `${soloUserTeam} WON by ${curFirstScore - curRuns} run(s)!`
+            : `${soloUserTeam} WON by ${wktsRem} wicket(s)!`
+          : userBatsFirst
+            ? `${soloOppTeam} chased ${curTarget} (${curRuns}/${curWkts})!`
+            : `${soloOppTeam} WON by ${curFirstScore - curRuns} run(s)!`;
+
+        if (careerMode) {
+          setSubmittingResult(true);
+          submitMatchResult({
+            userId,
+            opponent: soloOpponent,
+            userWon,
+            nrrDelta: Math.max(0.1, Math.abs(curFirstScore - curRuns) / 20)
+          })
+            .then((updatedSeason) => { if (updatedSeason && updatedSeason.standings) setSeason(updatedSeason); })
+            .catch(() => {})
+            .finally(() => setSubmittingResult(false));
+        }
+      } else {
+        lastText = outcome.text;
+      }
+    }
+
+    setFirstInningsBatters(curInn1Batters);
+    setFirstInningsBowlers(curInn1Bowlers);
+    setFirstScore(curFirstScore);
+    setFirstWickets(curFirstWickets);
+    setTarget(curTarget);
+    setInnings(curInnings);
+    setRuns(curRuns);
+    setWickets(curWkts);
+    setBalls(curBalls);
+    setBatters(curBatters);
+    setStrikerIdx(curStriker);
+    setNonStrikerIdx(curNonStriker);
+    setNextIdx(curNext);
+    setActiveBowlerId(curBowlerId);
+    setLastOverBowlerId(curLastBowlerId);
+    setBowlerBalls(curBBalls);
+    setBowlerRuns(curBRuns);
+    setBowlerWickets(curBWkts);
+    setCurrentOverBalls(curOverBalls);
+    setCooldownSec(0);
+    setSoloOver(finished);
+    setSoloComment(lastText);
   }
 
-  function handleJoinPrivateRoom() {
+  function ensureSocketConnected(timeoutMs = 12000) {
+    if (socket.connected) return Promise.resolve();
+    setSocketStatus("connecting");
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        socket.off("connect", onConnect);
+        setSocketStatus("disconnected");
+        reject(new Error("Server connection timed out. Please try again."));
+      }, timeoutMs);
+      function onConnect() {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        setSocketStatus("connected");
+        resolve();
+      }
+      socket.once("connect", onConnect);
+      socket.connect();
+    });
+  }
+
+  async function handleCreatePrivateRoom() {
+    setPrivateStatus("Connecting to server...");
+    setPrivateRole("host");
+    try {
+      await ensureSocketConnected();
+      socket.emit(
+        "create_room",
+        { hostName: privateHostTeam, hostTeam: privateHostTeam, matchYear: privateYear, matchOvers: privateOvers },
+        (res) => {
+          if (res?.ok && res.room) {
+            setPrivateRole(res.role || "host");
+            setPrivateCode(res.room.code);
+            setPrivateRoom(res.room);
+            setPrivateStatus("Waiting for friend to join...");
+          } else {
+            setPrivateStatus(res?.message || "Could not create room.");
+          }
+        }
+      );
+    } catch (err) {
+      setPrivateStatus(err.message);
+    }
+  }
+
+  async function handleJoinPrivateRoom() {
     const clean = joinCode.trim().toUpperCase();
     if (!clean) {
       setPrivateStatus("Enter a room code (e.g. IPL-XXXX).");
       return;
     }
-    setPrivateStatus("Joining room...");
+    setPrivateStatus("Connecting to server...");
     setPrivateRole("guest");
-    if (!socket.connected) {
-      setSocketStatus("connecting");
-      socket.connect();
+    try {
+      await ensureSocketConnected();
+      socket.emit("join_room", { code: clean, playerName: userTeam || userId }, (res) => {
+        if (res && !res.ok) {
+          setPrivateStatus(res.message || "Room not found or already full");
+        } else if (res?.ok && res.room) {
+          setPrivateCode(res.room.code);
+          setPrivateRoom(res.room);
+          setPrivateStatus("");
+        }
+      });
+    } catch (err) {
+      setPrivateStatus(err.message);
     }
-    socket.emit("join_room", { code: clean, playerName: userTeam || userId }, (res) => {
-      if (res && !res.ok) {
-        setPrivateStatus(res.message || "Room not found or already full");
-      } else if (res?.ok && res.room) {
-        setPrivateCode(res.room.code);
-        setPrivateRoom(res.room);
-        setPrivateStatus("");
-      }
-    });
   }
 
   function handleLeavePrivateRoom() {
@@ -748,14 +971,17 @@ export default function MatchArena({
     } catch (e) {}
   }
 
-  function handleFindOnline() {
-    setOnlineStatus("Searching for an online opponent...");
+  async function handleFindOnline() {
+    setOnlineStatus("Connecting to server...");
     setOnlineSearching(true);
-    if (!socket.connected) {
-      setSocketStatus("connecting");
-      socket.connect();
+    try {
+      await ensureSocketConnected();
+      setOnlineStatus("Searching for an online opponent...");
+      socket.emit("find_online_match", { playerName: onlineTeam, team: onlineTeam, matchOvers: 5 });
+    } catch (err) {
+      setOnlineSearching(false);
+      setOnlineStatus(err.message);
     }
-    socket.emit("find_online_match", { playerName: onlineTeam, team: onlineTeam, matchOvers: 5 });
   }
 
   function handleCancelOrLeaveOnline() {
@@ -1326,6 +1552,20 @@ export default function MatchArena({
                       )}
                     </button>
                   ))}
+              <button
+                type="button"
+                onClick={() => simulateBalls(6 - (balls % 6))}
+                className="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-indigo-300 cursor-pointer"
+              >
+                Sim Over
+              </button>
+              <button
+                type="button"
+                onClick={() => simulateBalls(maxBalls * 2)}
+                className="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-300 cursor-pointer"
+              >
+                Sim Match
+              </button>
               <button
                 type="button"
                 onClick={() => setFastMode((f) => !f)}
