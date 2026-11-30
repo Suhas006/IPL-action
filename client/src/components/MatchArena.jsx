@@ -7,6 +7,7 @@ import {
   submitMatchResult
 } from "../api/client.js";
 import { BOWLERS, getTeamsForYear, PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
+import PlayingXI from "./PlayingXI.jsx";
 import {
   getBaseBattingRating,
   getBaseBowlingRating,
@@ -216,6 +217,7 @@ export default function MatchArena({
   const [privateYear, setPrivateYear] = useState("2025");
   const [privateOvers, setPrivateOvers] = useState(5);
   const [privateHostTeam, setPrivateHostTeam] = useState("CSK");
+  const [privateIncludeAuction, setPrivateIncludeAuction] = useState(false);
   const [privateCode, setPrivateCode] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [privateRoom, setPrivateRoom] = useState(null);
@@ -507,6 +509,7 @@ export default function MatchArena({
     socket.on("connect_error", () => setSocketStatus("connecting"));
     socket.on("room_created", onRoomCreated);
     socket.on("room_update", applyRoomUpdate);
+    socket.on("ball_result", applyRoomUpdate);
     socket.on("toss_result", applyRoomUpdate);
     socket.on("online_matched", onOnlineMatched);
     socket.on("online_queued", onOnlineQueued);
@@ -516,15 +519,17 @@ export default function MatchArena({
     const params = new URLSearchParams(window.location.search);
     const urlRoom = params.get("room");
     if (urlRoom) {
-      const clean = urlRoom.toUpperCase();
+      const clean = urlRoom.trim().toUpperCase();
       setMode("private");
       setPrivateRole("guest");
       setJoinCode(clean);
-      setSocketStatus("connecting");
-      socket.connect();
-      socket.emit("join_room", { code: clean, playerName: userTeam || userId }, (res) => {
-        if (res && !res.ok) setPrivateStatus(res.message || "Room not found or already full");
-      });
+      ensureSocketConnected()
+        .then(() => {
+          socket.emit("join_room", { code: clean, playerName: userTeam || userId }, (res) => {
+            if (res && !res.ok) setPrivateStatus(res.message || "Room not found");
+          });
+        })
+        .catch((err) => setPrivateStatus(err.message));
     }
 
     return () => {
@@ -533,6 +538,7 @@ export default function MatchArena({
       socket.off("connect_error");
       socket.off("room_created", onRoomCreated);
       socket.off("room_update", applyRoomUpdate);
+      socket.off("ball_result", applyRoomUpdate);
       socket.off("toss_result", applyRoomUpdate);
       socket.off("online_matched", onOnlineMatched);
       socket.off("online_queued", onOnlineQueued);
@@ -544,7 +550,7 @@ export default function MatchArena({
   useEffect(() => {
     if (mode !== "private" || !privateCode || !qrRef.current || typeof window.QRCode === "undefined") return;
     qrRef.current.innerHTML = "";
-    new window.QRCode(qrRef.current, { text: `${window.location.origin}?room=${privateCode}`, width: 120, height: 120 });
+    new window.QRCode(qrRef.current, { text: `${window.location.origin}/?room=${privateCode}`, width: 120, height: 120 });
   }, [mode, privateCode, privateRoom?.status]);
 
   function playSoloBall(action) {
@@ -930,7 +936,13 @@ export default function MatchArena({
       await ensureSocketConnected();
       socket.emit(
         "create_room",
-        { hostName: privateHostTeam, hostTeam: privateHostTeam, matchYear: privateYear, matchOvers: privateOvers },
+        {
+          hostName: privateHostTeam,
+          hostTeam: privateHostTeam,
+          matchYear: privateYear,
+          matchOvers: privateOvers,
+          includeAuction: privateIncludeAuction
+        },
         (res) => {
           if (res?.ok && res.room) {
             setPrivateRole(res.role || "host");
@@ -981,9 +993,9 @@ export default function MatchArena({
 
   async function handleCopyShareLink() {
     if (!privateCode) return;
-    const url = `${window.location.origin}?room=${privateCode}`;
+    const url = `${window.location.origin}/?room=${privateCode}`;
     try {
-      await navigator.clipboard.writeText(`Join my IPL Fan Hub room (${privateCode}): ${url}`);
+      await navigator.clipboard.writeText(url);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
     } catch (e) {}
@@ -1078,6 +1090,121 @@ export default function MatchArena({
     const motm = roomObj.matchOver
       ? computeManOfTheMatch(roomObj.batters || [], Object.values(roomObj.bowlerStats || {}))
       : null;
+
+    const setupPhase = roomObj.setupPhase || (tossStatus === "done" ? "match" : "toss");
+    const myTeam = role === "host" ? (roomObj.hostTeam || roomObj.hostName) : (roomObj.guestTeam || roomObj.guestName);
+    const oppTeam = role === "host" ? (roomObj.guestTeam || roomObj.guestName) : (roomObj.hostTeam || roomObj.hostName);
+    const roomYr = Number(roomObj.matchYear || 2025);
+    const isMyXIReady = role === "host" ? roomObj.hostReady : roomObj.guestReady;
+
+    if (setupPhase === "team_select" && !isOnline && roomObj.status === "waiting") {
+      return (
+        <div className="bg-slate-950 border border-indigo-500/40 rounded-xl p-5 text-center space-y-3">
+          <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">
+            Private Room • IPL {roomYr}
+          </div>
+          <p className="text-xs text-amber-300">Waiting for friend to join via Code or QR link...</p>
+        </div>
+      );
+    }
+
+    if (setupPhase === "team_select" && !isOnline && !roomObj.guestTeam) {
+      const validGuestTeams = getTeamsForYear(roomYr).filter((t) => t !== roomObj.hostTeam);
+      return (
+        <div className="bg-slate-950 border border-indigo-500/40 rounded-xl p-5 text-center space-y-3">
+          <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">
+            Private Room (IPL {roomYr}) • {roomObj.hostTeam} vs ?
+          </div>
+          {role === "guest" ? (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-300">
+                Pick your team for IPL {roomYr} ({roomObj.hostTeam} is taken by Host):
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {validGuestTeams.map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => socket.emit("select_guest_team", { code: roomObj.code, team: t })}
+                    className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-amber-300">Friend joined! Waiting for friend to pick their team...</p>
+          )}
+        </div>
+      );
+    }
+
+    if (setupPhase === "auction") {
+      const eraSquad = getTeamBatters(myTeam, [], [], roomYr);
+      return (
+        <div className="bg-slate-950 border border-indigo-500/40 rounded-xl p-5 space-y-3 text-center">
+          <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">
+            2-Player Mini/Mega Auction • {myTeam}
+          </div>
+          {isMyXIReady ? (
+            <p className="text-xs text-emerald-300">Your auction squad is locked! Waiting for {oppTeam}...</p>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-300">
+                Draft your IPL {roomYr} {myTeam} squad (11+ players) before selecting Playing XI.
+              </p>
+              <button
+                onClick={() => socket.emit("complete_room_auction", { code: roomObj.code, role, squad: eraSquad })}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-5 py-2.5 rounded-xl cursor-pointer"
+              >
+                Auto-Complete {myTeam} Auction &amp; Continue →
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (setupPhase === "playing_xi") {
+      if (isMyXIReady) {
+        return (
+          <div className="bg-slate-950 border border-indigo-500/40 rounded-xl p-5 text-center space-y-3">
+            <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+              {myTeam} Playing XI Locked ✓
+            </div>
+            <p className="text-xs text-amber-300">Waiting for {oppTeam} to lock their Playing XI...</p>
+            <button onClick={onLeave} className="text-xs text-rose-400 hover:text-rose-300 underline cursor-pointer">
+              Cancel / Leave {isOnline ? "Match" : "Room"}
+            </button>
+          </div>
+        );
+      }
+      const oppUsedNames =
+        role === "host" && Array.isArray(roomObj.guestXI) && roomObj.guestXI.length > 0
+          ? roomObj.guestXI.map((p) => p.name)
+          : role === "guest" && Array.isArray(roomObj.hostXI) && roomObj.hostXI.length > 0
+            ? roomObj.hostXI.map((p) => p.name)
+            : [];
+      const myPool = getTeamBatters(myTeam, [], oppUsedNames, roomYr).map((p, idx) => ({
+        ...p,
+        id: `${myTeam}-${idx}-${p.name}`,
+        country: PLAYERS.find((pl) => pl.name === p.name)?.country || "India"
+      }));
+      return (
+        <div className="space-y-3">
+          <PlayingXI
+            careerMode
+            auctionYear={String(roomYr)}
+            userTeam={myTeam}
+            mySquad={myPool}
+            nextMatchLabel={`${isOnline ? "Online All" : `Private Room IPL ${roomYr}`} • ${myTeam} vs ${oppTeam}`}
+            onConfirmXI={(xi, impact) =>
+              socket.emit("submit_playing_xi", { code: roomObj.code, role, xi, impactPlayer: impact })
+            }
+          />
+        </div>
+      );
+    }
 
     if (tossStatus !== "done") {
       const needsGuestTeam = !isOnline && roomObj.status === "active" && !roomObj.guestTeam;
@@ -1220,26 +1347,100 @@ export default function MatchArena({
           </div>
         </div>
         <p className="text-sm text-slate-200">{roomObj.commentary}</p>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {!roomObj.matchOver ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {isMyBatting
-                ? ["defend", "1", "4", "6"].map((act) => (
-                    <button key={act} disabled={cooldown > 0} onClick={() => socket.emit("play_ball", { code: roomObj.code, shot: act })} className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer">{act}</button>
-                  ))
-                : getBowlerDeliveries(roomObj.bowlerStats?.[roomObj.activeBowlerId] || BOWLERS[0]).map((d) => (
-                    <button key={d.id} disabled={cooldown > 0} onClick={() => socket.emit("play_ball", { code: roomObj.code, shot: d.id })} className={`disabled:opacity-40 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${d.isSignature ? "bg-amber-500 text-slate-950" : "bg-slate-800 hover:bg-slate-700 text-white"}`}>
-                      {d.label}{d.isSignature ? " ★" : ""}
-                    </button>
-                  ))}
-              {cooldown > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Both players wait: {cooldown}s...</span>}
+        {(() => {
+          const myPendingMove = role === "host" ? roomObj.pendingHostMove : roomObj.pendingGuestMove;
+          const oppPendingMove = role === "host" ? roomObj.pendingGuestMove : roomObj.pendingHostMove;
+          return (
+            <div className="space-y-3">
+              {!roomObj.matchOver && (
+                <div className="text-xs font-semibold">
+                  {myPendingMove ? (
+                    <span className="text-amber-300">Move locked ({myPendingMove}) — Waiting for opponent&apos;s move...</span>
+                  ) : oppPendingMove ? (
+                    <span className="text-emerald-400">Opponent locked in! Pick your move:</span>
+                  ) : (
+                    <span className="text-indigo-300">Both players pick your move for this ball (20s turn limit):</span>
+                  )}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {!roomObj.matchOver ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isMyBatting
+                      ? ["defend", "1", "4", "6"].map((act) => (
+                          <button
+                            key={act}
+                            disabled={Boolean(myPendingMove)}
+                            onClick={() => socket.emit("submit_ball_choice", { code: roomObj.code, role, move: act })}
+                            className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer"
+                          >
+                            {act}
+                          </button>
+                        ))
+                      : getBowlerDeliveries(roomObj.bowlerStats?.[roomObj.activeBowlerId] || BOWLERS[0]).map((d) => (
+                          <button
+                            key={d.id}
+                            disabled={Boolean(myPendingMove)}
+                            onClick={() => socket.emit("submit_ball_choice", { code: roomObj.code, role, move: d.id })}
+                            className={`disabled:opacity-40 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${d.isSignature ? "bg-amber-500 text-slate-950" : "bg-slate-800 hover:bg-slate-700 text-white"}`}
+                          >
+                            {d.label}{d.isSignature ? " ★" : ""}
+                          </button>
+                        ))}
+                  </div>
+                ) : (
+                  <div />
+                )}
+                <button onClick={onLeave} className="bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
+                  Leave {isOnline ? "Match" : "Room"}
+                </button>
+              </div>
             </div>
-          ) : (
-            <div />
-          )}
-          <button onClick={onLeave} className="bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
-            Leave {isOnline ? "Match" : "Room"}
-          </button>
+          );
+        })()}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+          <div className="overflow-x-auto bg-slate-900 border border-slate-800 rounded-xl">
+            <table className="w-full min-w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400">
+                  <th className="p-2">Batter</th>
+                  <th className="p-2 text-right">R</th>
+                  <th className="p-2 text-right">B</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {(roomObj.batters || []).map((b, i) => (
+                  <tr key={`${b.name}-${i}`}>
+                    <td className="p-2 text-white whitespace-nowrap">{b.name} {i === roomObj.strikerIdx && !b.out ? "*" : ""}</td>
+                    <td className="p-2 text-right font-bold">{b.runs}</td>
+                    <td className="p-2 text-right text-slate-400">{b.balls}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="overflow-x-auto bg-slate-900 border border-slate-800 rounded-xl">
+            <table className="w-full min-w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400">
+                  <th className="p-2">Bowler</th>
+                  <th className="p-2 text-right">O</th>
+                  <th className="p-2 text-right">R</th>
+                  <th className="p-2 text-right">W</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {Object.values(roomObj.bowlerStats || {}).map((bw, i) => (
+                  <tr key={`${bw.name}-${i}`}>
+                    <td className="p-2 text-white whitespace-nowrap">{bw.name}</td>
+                    <td className="p-2 text-right text-slate-300">{Math.floor((bw.balls || 0) / 6)}.{(bw.balls || 0) % 6}</td>
+                    <td className="p-2 text-right text-slate-300">{bw.runs || 0}</td>
+                    <td className="p-2 text-right font-bold text-emerald-400">{bw.wickets || 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     );
@@ -1254,9 +1455,9 @@ export default function MatchArena({
           </div>
         ) : (
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => setMode("solo")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "solo" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>1. Solo (vs AI)</button>
-            <button onClick={() => setMode("private")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "private" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>2. Private Room (Code &amp; QR)</button>
-            <button onClick={() => setMode("online")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "online" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>3. Online All</button>
+            <button onClick={() => { setMode("solo"); setPrivateStatus(""); setOnlineStatus(""); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "solo" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>1. Solo (vs AI)</button>
+            <button onClick={() => { setMode("private"); setPrivateStatus(""); setOnlineStatus(""); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "private" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>2. Private Room (Code &amp; QR)</button>
+            <button onClick={() => { setMode("online"); setPrivateStatus(""); setOnlineStatus(""); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "online" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>3. Online All</button>
           </div>
         )}
 
@@ -1709,6 +1910,15 @@ export default function MatchArena({
                       <option value={5}>5 Overs</option>
                       <option value={20}>20 Overs</option>
                     </select>
+                    <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={privateIncludeAuction}
+                        onChange={(e) => setPrivateIncludeAuction(e.target.checked)}
+                        className="rounded border-slate-700"
+                      />
+                      Include Mini/Mega Auction
+                    </label>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button onClick={handleCreatePrivateRoom} className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
@@ -1725,7 +1935,7 @@ export default function MatchArena({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-amber-300 font-mono font-bold">Room Code: {privateCode}</span>
                     <button onClick={handleCopyShareLink} className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1 rounded-lg cursor-pointer">
-                      {copiedLink ? "Copied Link!" : "Copy Code / Share Link"}
+                      {copiedLink ? "Copied Link!" : "Copy Join Link"}
                     </button>
                     <button onClick={handleLeavePrivateRoom} className="bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-semibold px-3 py-1 rounded-lg cursor-pointer">
                       Cancel / Leave Room

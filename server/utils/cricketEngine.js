@@ -230,10 +230,27 @@ function rollMatchDayForm() {
   return { formMod: -12, formLabel: "Off Day" };
 }
 
-function createInningsState(inningsNum = 1) {
-  const lineup = inningsNum === 2 ? INN2_BATTERS : DEFAULT_BATTERS;
+function createInningsState(inningsNum = 1, customBatters = null, customBowlers = null) {
+  const lineup =
+    Array.isArray(customBatters) && customBatters.length >= 2
+      ? customBatters.map((b) => ({ name: b.name, role: b.role || "Batter", style: b.style || "" }))
+      : inningsNum === 2
+        ? INN2_BATTERS
+        : DEFAULT_BATTERS;
+
+  const bowlList =
+    Array.isArray(customBowlers) && customBowlers.length >= 2
+      ? customBowlers.map((bw, idx) => ({
+          id: bw.id || `bw-${idx + 1}`,
+          name: bw.name,
+          style: bw.style || "Right-Arm Fast",
+          armStyle: bw.armStyle || inferArmStyle(bw),
+          role: bw.role || "Bowler"
+        }))
+      : BOWLERS;
+
   const bowlerStats = {};
-  BOWLERS.forEach((bw) => {
+  bowlList.forEach((bw) => {
     const form = rollMatchDayForm();
     bowlerStats[bw.id] = {
       name: bw.name,
@@ -271,7 +288,7 @@ function createInningsState(inningsNum = 1) {
     nonStrikerIdx: 1,
     nextBatterIdx: 2,
     bowlerStats,
-    activeBowlerId: BOWLERS[0].id,
+    activeBowlerId: String(bowlList[0].id),
     lastOverBowlerId: null
   };
 }
@@ -382,19 +399,29 @@ function resolveSkillOutcome({ action, striker, bowler, totalBalls = 0, matchOve
   return { runs: 6, isWicket: false, text: `${deliveryPrefix}MASSIVE SIX by ${strikerName}!` };
 }
 
-function applyBallToRoom(room, action) {
+function applyBallToRoom(room, batShot = "1", bowlDelivery = "Outswinger") {
   if (room.matchOver) return room;
   const maxBalls = room.matchOvers * 6;
   const maxBowlerOvers = room.matchOvers === 20 ? 4 : 2;
   const striker = room.batters[room.strikerIdx];
-  const bowler = room.bowlerStats[room.activeBowlerId];
-  const outcome = resolveSkillOutcome({
-    action,
+  const bowlerIds = Object.keys(room.bowlerStats || {});
+  const bowler = room.bowlerStats[room.activeBowlerId] || room.bowlerStats[bowlerIds[0]];
+  const shotOutcome = resolveSkillOutcome({
+    action: batShot,
     striker,
     bowler,
     totalBalls: room.totalBalls,
     matchOvers: room.matchOvers
   });
+  const bowlOutcome = resolveSkillOutcome({
+    action: bowlDelivery,
+    striker,
+    bowler,
+    totalBalls: room.totalBalls,
+    matchOvers: room.matchOvers
+  });
+  // Blend simultaneous batter shot + bowler delivery matchup
+  const outcome = Math.random() < 0.55 ? bowlOutcome : shotOutcome;
 
   room.totalBalls += 1;
   striker.balls += 1;
@@ -434,10 +461,10 @@ function applyBallToRoom(room, action) {
     room.strikerIdx = room.nonStrikerIdx;
     room.nonStrikerIdx = tmp;
     room.lastOverBowlerId = room.activeBowlerId;
-    const nextBw = BOWLERS.find(
-      (bw) => bw.id !== room.lastOverBowlerId && room.bowlerStats[bw.id].balls < maxBowlerOvers * 6
+    const nextId = bowlerIds.find(
+      (id) => id !== String(room.lastOverBowlerId) && room.bowlerStats[id].balls < maxBowlerOvers * 6
     );
-    if (nextBw) room.activeBowlerId = nextBw.id;
+    if (nextId) room.activeBowlerId = nextId;
   }
 
   const innings1Team = room.battingFirstRole === "guest" ? room.guestName : room.hostName;
@@ -447,7 +474,12 @@ function applyBallToRoom(room, action) {
     room.firstInningsWickets = room.totalWickets;
     room.targetRuns = room.firstInningsScore + 1;
     room.innings = 2;
-    Object.assign(room, createInningsState(2));
+    const inn2Batters = room.battingFirstRole === "guest" ? room.hostXI : room.guestXI;
+    const inn2BowlSource = room.battingFirstRole === "guest" ? room.guestXI : room.hostXI;
+    const inn2Bowlers = Array.isArray(inn2BowlSource)
+      ? inn2BowlSource.filter((p) => p.role === "Bowler" || p.role === "All-Rounder").slice(0, 5)
+      : null;
+    Object.assign(room, createInningsState(2, inn2Batters, inn2Bowlers));
     room.commentary = `${outcome.text} End of 1st innings! ${innings2Team} needs ${room.targetRuns} runs.`;
   } else if (room.innings === 2) {
     if (room.totalRuns >= room.targetRuns) {
@@ -459,10 +491,10 @@ function applyBallToRoom(room, action) {
       room.winner = innings1Team;
       room.commentary = `${outcome.text} ${innings1Team} WINS!`;
     } else {
-      room.commentary = outcome.text;
+      room.commentary = `[${batShot} vs ${bowlDelivery}] ${outcome.text}`;
     }
   } else {
-    room.commentary = outcome.text;
+    room.commentary = `[${batShot} vs ${bowlDelivery}] ${outcome.text}`;
   }
 
   return room;

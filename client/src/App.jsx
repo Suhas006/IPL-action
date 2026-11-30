@@ -35,8 +35,9 @@ export default function App() {
     try { return JSON.parse(localStorage.getItem("ipl_mern_session") || "{}"); } catch (e) { return {}; }
   })();
 
+  const urlRoomParam = new URLSearchParams(window.location.search).get("room");
   const [authUser, setAuthUser] = useState(saved.authUser && saved.authUser.userId ? saved.authUser : null);
-  const [appMode, setAppMode] = useState(saved.appMode || "career");
+  const [appMode, setAppMode] = useState(urlRoomParam ? "quick" : (saved.appMode || "career"));
   const [careerSubTab, setCareerSubTab] = useState("step"); // "step" | "table"
   const [careerStep, setCareerStep] = useState(saved.careerStep || "team_select");
   const [auctionYear, setAuctionYear] = useState(saved.auctionYear || "2025");
