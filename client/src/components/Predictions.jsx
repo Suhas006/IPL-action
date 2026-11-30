@@ -1,22 +1,89 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { fetchPredictions, postPrediction } from "../api/client.js";
-import { PLAYERS, TEAMS } from "../data/players.js";
+import { TEAM_ROSTERS, TEAMS } from "../data/players.js";
+
+function getRosterPlayers(teamA, teamB) {
+  const rosterA = TEAM_ROSTERS[teamA] || { batters: [], bowlers: [] };
+  const rosterB = TEAM_ROSTERS[teamB] || { batters: [], bowlers: [] };
+
+  const batters = [];
+  const bowlers = [];
+  const all = [];
+  const seenBat = new Set();
+  const seenBowl = new Set();
+  const seenAll = new Set();
+
+  [
+    ...rosterA.batters.map((p) => ({ ...p, team: teamA })),
+    ...rosterB.batters.map((p) => ({ ...p, team: teamB }))
+  ].forEach((p) => {
+    if (!seenBat.has(p.name)) {
+      seenBat.add(p.name);
+      batters.push(p);
+    }
+    if (!seenAll.has(p.name)) {
+      seenAll.add(p.name);
+      all.push(p);
+    }
+  });
+
+  [
+    ...rosterA.bowlers.map((p) => ({ ...p, team: teamA })),
+    ...rosterB.bowlers.map((p) => ({ ...p, team: teamB }))
+  ].forEach((p) => {
+    if (!seenBowl.has(p.name)) {
+      seenBowl.add(p.name);
+      bowlers.push(p);
+    }
+    if (!seenAll.has(p.name)) {
+      seenAll.add(p.name);
+      all.push(p);
+    }
+  });
+
+  return { batters, bowlers, all };
+}
 
 export default function Predictions({ username = "Guest", userId = "" }) {
   const [list, setList] = useState([]);
   const [teamA, setTeamA] = useState("CSK");
   const [teamB, setTeamB] = useState("MI");
+
+  const { batters, bowlers, all } = useMemo(
+    () => getRosterPlayers(teamA, teamB),
+    [teamA, teamB]
+  );
+
   const [winner, setWinner] = useState("CSK");
-  const [scorer, setScorer] = useState("Virat Kohli");
-  const [bowler, setBowler] = useState("Jasprit Bumrah");
-  const [mom, setMom] = useState("MS Dhoni");
+  const [scorer, setScorer] = useState(() => getRosterPlayers("CSK", "MI").batters[0]?.name || "Ruturaj Gaikwad");
+  const [bowler, setBowler] = useState(() => getRosterPlayers("CSK", "MI").bowlers[0]?.name || "Matheesha Pathirana");
+  const [mom, setMom] = useState(() => getRosterPlayers("CSK", "MI").all[0]?.name || "Ruturaj Gaikwad");
   const [margin, setMargin] = useState("15+ runs");
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
 
   useEffect(() => {
-    fetchPredictions().then(setList).catch(() => {});
+    fetchPredictions()
+      .then((data) => {
+        if (Array.isArray(data)) setList(data);
+      })
+      .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (winner !== teamA && winner !== teamB) {
+      setWinner(teamA);
+    }
+    if (!batters.some((p) => p.name === scorer) && batters[0]) {
+      setScorer(batters[0].name);
+    }
+    if (!bowlers.some((p) => p.name === bowler) && bowlers[0]) {
+      setBowler(bowlers[0].name);
+    }
+    if (!all.some((p) => p.name === mom) && all[0]) {
+      setMom(all[0].name);
+    }
+  }, [teamA, teamB, batters, bowlers, all, winner, scorer, bowler, mom]);
 
   async function handleSubmit() {
     if (saving) return;
@@ -45,7 +112,7 @@ export default function Predictions({ username = "Guest", userId = "" }) {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
         <h2 className="text-base font-bold text-white">Detailed Match Predictions</h2>
         <div className="grid grid-cols-2 gap-2">
           <select value={teamA} onChange={(e) => setTeamA(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs">
@@ -60,13 +127,25 @@ export default function Predictions({ username = "Guest", userId = "" }) {
           <option value={teamB}>Winner: {teamB}</option>
         </select>
         <select value={scorer} onChange={(e) => setScorer(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs">
-          {PLAYERS.map((p) => <option key={p.id} value={p.name}>Top Scorer: {p.name}</option>)}
+          {batters.map((p) => (
+            <option key={`${p.team}-${p.name}`} value={p.name}>
+              Top Scorer: {p.name} ({p.team})
+            </option>
+          ))}
         </select>
         <select value={bowler} onChange={(e) => setBowler(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs">
-          {PLAYERS.map((p) => <option key={p.id} value={p.name}>Most Wickets: {p.name}</option>)}
+          {bowlers.map((p) => (
+            <option key={`${p.team}-${p.name}`} value={p.name}>
+              Most Wickets: {p.name} ({p.team})
+            </option>
+          ))}
         </select>
         <select value={mom} onChange={(e) => setMom(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs">
-          {PLAYERS.map((p) => <option key={p.id} value={p.name}>Man of the Match: {p.name}</option>)}
+          {all.map((p) => (
+            <option key={`mom-${p.team}-${p.name}`} value={p.name}>
+              Man of the Match: {p.name} ({p.team})
+            </option>
+          ))}
         </select>
         <input value={margin} onChange={(e) => setMargin(e.target.value)} placeholder="Winning Margin (e.g. 15+ runs)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
         <button
@@ -89,15 +168,21 @@ export default function Predictions({ username = "Guest", userId = "" }) {
         )}
       </div>
 
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-2">
         <h3 className="text-sm font-bold uppercase text-slate-300">Saved Predictions (MongoDB)</h3>
-        {list.map((p, i) => (
-          <div key={p._id || i} className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs space-y-0.5">
-            <div className="font-bold text-indigo-300">{p.friend} • {p.fixture || "IPL Match"}</div>
-            <div className="text-slate-300">Winner: {p.winner} ({p.margin})</div>
-            <div className="text-slate-400">Scorer: {p.scorer} • Bowler: {p.bowler} • MoM: {p.mom}</div>
+        {list.length === 0 ? (
+          <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 text-center text-xs text-slate-400">
+            No predictions saved yet — lock one on the left!
           </div>
-        ))}
+        ) : (
+          list.map((p, i) => (
+            <div key={p._id || i} className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs space-y-0.5">
+              <div className="font-bold text-indigo-300">{p.friend} • {p.fixture || "IPL Match"}</div>
+              <div className="text-slate-300">Winner: {p.winner} ({p.margin})</div>
+              <div className="text-slate-400">Scorer: {p.scorer} • Bowler: {p.bowler} • MoM: {p.mom}</div>
+            </div>
+          ))
+        )}
       </div>
     </div>
   );

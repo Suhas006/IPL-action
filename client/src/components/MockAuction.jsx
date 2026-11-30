@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { PLAYERS, RETENTION_SLABS, TEAMS } from "../data/players.js";
 import { API_URL } from "../api/client.js";
 
@@ -17,16 +17,27 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
   const [auctionSearch, setAuctionSearch] = useState("");
   const [teamFilter, setTeamFilter] = useState("ALL");
   const [allPlayers, setAllPlayers] = useState(PLAYERS);
+  const [autoDraftSummary, setAutoDraftSummary] = useState(null);
 
   useEffect(() => {
+    let cancelled = false;
     fetch(`${API_URL}/api/players?year=${auctionYear}`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => {
-        if (Array.isArray(list) && list.length > 0) {
-          setAllPlayers(list.map((p, i) => ({ ...p, id: p._id || p.id || i + 1 })));
+        if (cancelled || !Array.isArray(list) || list.length === 0) return;
+        // Keep real IPL-team players only; ignore synthetic mashup rows with team === "IPL"
+        const realApiPlayers = list.filter((p) => p.team && p.team !== "IPL");
+        if (realApiPlayers.length === 0) return;
+        const baseNames = new Set(PLAYERS.map((p) => p.name.toLowerCase()));
+        const extras = realApiPlayers
+          .filter((p) => !baseNames.has(String(p.name || "").toLowerCase()))
+          .map((p, i) => ({ ...p, id: p._id || p.id || 1000 + i }));
+        if (extras.length > 0) {
+          setAllPlayers([...PLAYERS, ...extras]);
         }
       })
       .catch(() => {});
+    return () => { cancelled = true; };
   }, [auctionYear]);
 
   const maxPurse = auctionType === "mega" ? 120.0 : 65.0;
@@ -35,7 +46,10 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
 
   const retentionCost = retainedIds.reduce((sum, _id, idx) => sum + (RETENTION_SLABS[idx] || 4), 0);
   const yrNum = Number(auctionYear);
-  const yearPool = allPlayers.filter((p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear));
+  const yearPool = useMemo(
+    () => allPlayers.filter((p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear)),
+    [allPlayers, yrNum]
+  );
 
   function toggleRetain(id) {
     setRetainedIds((prev) => {
@@ -55,6 +69,7 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
     setPurse(+(maxPurse - retentionCost).toFixed(1));
     setAiSoldIds([]);
     setLot(null);
+    setAutoDraftSummary(null);
     setPhase("live");
   }
 
@@ -87,8 +102,12 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
     setPurse(remainingPurse);
     setAiSoldIds((prev) => [...prev, ...aiIds]);
     setLot(null);
+    setAutoDraftSummary({
+      count: baseSquad.length,
+      purseLeft: remainingPurse,
+      players: baseSquad
+    });
     setPhase("live");
-    if (onProceedToMatch) onProceedToMatch();
   }
 
   function startLot(player) {
@@ -130,7 +149,24 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
 
   if (phase === "setup") {
     return (
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-5">
+        <div className="sticky top-2 z-10 bg-slate-900/95 backdrop-blur border border-slate-700/80 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+          <div className="text-xs">
+            <div className="font-bold text-white">
+              Retained: {retainedIds.length}/{maxRetentions} • Starting Purse: ₹{(maxPurse - retentionCost).toFixed(1)} Cr
+            </div>
+            <div className="text-[11px] text-amber-300">Deduction: ₹{retentionCost} Cr</div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={startAuction} className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-4 py-2 rounded-xl text-xs cursor-pointer">
+              Start {auctionYear} {auctionType === "mega" ? "Mega" : "Mini"} Auction
+            </button>
+            <button onClick={autoCompleteAuction} className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-4 py-2 rounded-xl text-xs cursor-pointer">
+              Auto-Complete Auction →
+            </button>
+          </div>
+        </div>
+
         <div>
           <h2 className="text-lg font-bold text-white">Auction Setup &amp; Retentions</h2>
           <p className="text-xs text-slate-400">Choose the auction year, Mega vs Mini format, and players to retain before bidding.</p>
@@ -166,9 +202,9 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
         </div>
 
         <div className="space-y-2">
-          <div className="flex justify-between text-xs">
+          <div className="flex flex-wrap justify-between gap-2 text-xs">
             <span className="font-semibold text-slate-300">Select Players to Retain ({retainedIds.length}/{maxRetentions})</span>
-            <span className="text-amber-300 font-semibold">Deduction: ₹{retentionCost} Cr • Starting Purse: ₹{(maxPurse - retentionCost).toFixed(1)} Cr</span>
+            <span className="text-slate-400">{yearPool.length} players available for {auctionYear}</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {yearPool.map((p) => {
@@ -177,7 +213,7 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
                 <button
                   key={p.id}
                   onClick={() => toggleRetain(p.id)}
-                  className={`text-left p-3 rounded-xl border transition ${isRetained ? "bg-indigo-600/20 border-indigo-500 text-white" : "bg-slate-950 border-slate-800 text-slate-300"}`}
+                  className={`text-left p-3 rounded-xl border transition cursor-pointer ${isRetained ? "bg-indigo-600/20 border-indigo-500 text-white" : "bg-slate-950 border-slate-800 text-slate-300"}`}
                 >
                   <div className="font-semibold text-xs">{p.name} ({p.country})</div>
                   <div className="text-[11px] text-slate-400">{p.role} • {p.team}</div>
@@ -185,15 +221,6 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
               );
             })}
           </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-2">
-          <button onClick={startAuction} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 rounded-xl text-sm cursor-pointer">
-            Start {auctionYear} {auctionType === "mega" ? "Mega" : "Mini"} Auction
-          </button>
-          <button onClick={autoCompleteAuction} className="sm:w-auto bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-5 py-3 rounded-xl text-sm cursor-pointer">
-            Auto-Complete Auction →
-          </button>
         </div>
       </div>
     );
@@ -211,7 +238,7 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
   });
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-bold text-white">IPL {auctionYear} {auctionType === "mega" ? "Mega" : "Mini"} Auction</h2>
@@ -229,6 +256,37 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
           <button onClick={() => setPhase("setup")} className="text-xs bg-slate-800 px-3 py-1.5 rounded-lg cursor-pointer">Back to Setup</button>
         </div>
       </div>
+
+      {autoDraftSummary && (
+        <div className="bg-emerald-950/40 border border-emerald-500/40 rounded-xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">Auto-Draft Complete</div>
+              <div className="text-sm font-bold text-white">
+                Drafted {autoDraftSummary.count} Players • Remaining Purse: ₹{autoDraftSummary.purseLeft.toFixed(1)} Cr
+              </div>
+            </div>
+            {onProceedToMatch && (
+              <button
+                onClick={onProceedToMatch}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer"
+              >
+                Proceed to Play Match →
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {autoDraftSummary.players.map((p) => (
+              <span
+                key={p.id}
+                className="text-[11px] bg-slate-950 border border-slate-800 text-slate-200 px-2.5 py-1 rounded-lg"
+              >
+                {p.name} ({p.role}) • ₹{Number(p.paid || p.price || 2).toFixed(1)} Cr{p.retained ? " • Retained" : ""}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {lot && (
         <div className="bg-slate-950 border border-indigo-500/40 rounded-xl p-4 space-y-3">
@@ -275,7 +333,7 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
                   {p.role} • Base ₹{Number(p.price || 2).toFixed(1)} Cr{p.highlight ? ` • ${p.highlight}` : ""}
                 </div>
               </div>
-              <button onClick={() => startLot(p)} className="bg-emerald-600 text-white text-xs px-3 py-1.5 rounded-lg shrink-0">Bid</button>
+              <button onClick={() => startLot(p)} className="bg-emerald-600 text-white text-xs px-3 py-1.5 rounded-lg shrink-0 cursor-pointer">Bid</button>
             </div>
           ))}
         </div>
