@@ -1,9 +1,20 @@
 import React, { useEffect, useRef, useState } from "react";
-import { createRoom, fetchRoom, fetchSeason, findOnlineMatch, socket, submitMatchResult } from "../api/client.js";
+import {
+  createRoom,
+  fetchRoom,
+  fetchSeason,
+  findOnlineMatch,
+  simulateRemainingLeague,
+  socket,
+  startNewSeason,
+  submitMatchResult
+} from "../api/client.js";
 import { BOWLERS, PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
 import {
   getBaseBattingRating,
   getBaseBowlingRating,
+  getBatterScouting,
+  getBowlerDeliveries,
   resolveSkillOutcome,
   rollMatchDayForm
 } from "../utils/cricketEngine.js";
@@ -24,25 +35,30 @@ function withBatterForm(b) {
 }
 
 function getTeamBatters(team, squad = [], excludeNames = []) {
+  const excluded = new Set(excludeNames.map((n) => n.toLowerCase()));
   if (Array.isArray(squad) && squad.length >= 2) {
-    const preferred = [
+    const ordered = [
       ...squad.filter((p) => p.role !== "Bowler"),
       ...squad.filter((p) => p.role === "Bowler")
-    ];
-    return preferred.slice(0, 6).map((p) => ({ name: p.name, role: p.role || "Batter" }));
+    ].map((p) => ({ name: p.name, role: p.role || "Batter", style: p.style || "" }));
+    const squadNames = new Set(ordered.map((p) => p.name.toLowerCase()));
+    const rosterPad = [
+      ...(TEAM_ROSTERS[team]?.batters || []),
+      ...(TEAM_ROSTERS[team]?.bowlers || [])
+    ].filter((p) => !squadNames.has(p.name.toLowerCase()));
+    return [...ordered, ...rosterPad].slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Bowler", style: b.style || "" }));
   }
-  const excluded = new Set(excludeNames.map((n) => n.toLowerCase()));
-  const base = (TEAM_ROSTERS[team]?.batters || TEAM_ROSTERS.CSK.batters).filter(
+  const roster = TEAM_ROSTERS[team] || TEAM_ROSTERS.CSK;
+  const base = [...roster.batters, ...roster.bowlers].filter(
     (b) => !excluded.has(b.name.toLowerCase())
   );
-  if (base.length >= 6) return base.slice(0, 6).map((b) => ({ ...b }));
+  if (base.length >= 11) return base.slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Bowler", style: b.style || "" }));
   const extras = PLAYERS.filter(
     (p) =>
-      p.role !== "Bowler" &&
       !excluded.has(p.name.toLowerCase()) &&
       !base.some((b) => b.name.toLowerCase() === p.name.toLowerCase())
-  ).map((p) => ({ name: p.name, role: p.role }));
-  return [...base, ...extras].slice(0, 6).map((b) => ({ ...b }));
+  ).map((p) => ({ name: p.name, role: p.role, style: p.style }));
+  return [...base, ...extras].slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Batter", style: b.style || "" }));
 }
 
 function getTeamBowlers(team, excludeNames = [], userSquad = []) {
@@ -55,7 +71,7 @@ function getTeamBowlers(team, excludeNames = [], userSquad = []) {
           !excluded.has(p.name.toLowerCase())
       )
       .slice(0, 5)
-      .map((p, idx) => ({ id: p.id || `sq-bw-${idx}`, name: p.name, style: p.style || "Pace", role: p.role }));
+      .map((p, idx) => ({ id: p.id || `sq-bw-${idx}`, name: p.name, style: p.style || "Right-arm Fast", role: p.role }));
     if (squadBowlers.length >= 3) return squadBowlers;
   }
   const primary = (TEAM_ROSTERS[team]?.bowlers || BOWLERS).filter(
@@ -95,7 +111,36 @@ function computeManOfTheMatch(allBatters = [], allBowlerStats = []) {
   return best || { name: "MS Dhoni", summary: "Match Impact" };
 }
 
-export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad = [] }) {
+function getNextMatchInfo(season, userTeam) {
+  if (!season) return null;
+  const round = season.seasonRound || 0;
+  const ps = season.playoffSemi || {};
+  if (round < 14) {
+    const opp = (season.leagueOpponents || [])[round] || TEAMS.find((t) => t !== userTeam) || "MI";
+    return { label: `League Match ${round + 1}/14 — ${userTeam} vs ${opp}`, opponent: opp, isPlayoff: false };
+  }
+  if (round === 14) {
+    if (ps.q1?.includes(userTeam)) {
+      const opp = ps.q1.find((t) => t !== userTeam);
+      return { label: `Qualifier 1 — ${userTeam} vs ${opp}`, opponent: opp, isPlayoff: true };
+    }
+    if (ps.elim?.includes(userTeam)) {
+      const opp = ps.elim.find((t) => t !== userTeam);
+      return { label: `Eliminator — ${userTeam} vs ${opp}`, opponent: opp, isPlayoff: true };
+    }
+  }
+  if (round === 15 && ps.q2?.includes(userTeam)) {
+    const opp = ps.q2.find((t) => t !== userTeam);
+    return { label: `Qualifier 2 — ${userTeam} vs ${opp}`, opponent: opp, isPlayoff: true };
+  }
+  if (round === 16 && ps.finalTeams?.includes(userTeam)) {
+    const opp = ps.finalTeams.find((t) => t !== userTeam);
+    return { label: `IPL Final — ${userTeam} vs ${opp}`, opponent: opp, isPlayoff: true };
+  }
+  return null;
+}
+
+export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad = [], onOpenTable }) {
   const [mode, setMode] = useState("solo"); // "solo" | "private" | "online"
   const [roomCode, setRoomCode] = useState("");
   const [joinCode, setJoinCode] = useState("");
@@ -106,6 +151,8 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
 
   const initialOpponent = TEAMS.find((t) => t !== userTeam) || "MI";
   const [soloOpponent, setSoloOpponent] = useState(initialOpponent);
+  const [season, setSeason] = useState(null);
+  const [simulatingLeague, setSimulatingLeague] = useState(false);
 
   // Pre-match Coin Toss state (Solo)
   const [tossStage, setTossStage] = useState("call"); // "call" | "flipping" | "choose" | "result" | "done"
@@ -149,13 +196,14 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
   const activeBowlersList = isUserBatting
     ? getTeamBowlers(bowlingTeam, [...batters.map((b) => b.name), ...mySquadNames])
     : getTeamBowlers(bowlingTeam, batters.map((b) => b.name), mySquad);
+
   const [activeBowlerId, setActiveBowlerId] = useState(() => activeBowlersList[0]?.id || BOWLERS[0].id);
 
   useEffect(() => {
-    if (!activeBowlersList.some((b) => b.id === activeBowlerId) && activeBowlersList[0]) {
+    if (!soloOver && !activeBowlersList.some((b) => b.id === activeBowlerId) && activeBowlersList[0]) {
       setActiveBowlerId(activeBowlersList[0].id);
     }
-  }, [bowlingTeam, activeBowlersList, activeBowlerId]);
+  }, [bowlingTeam, activeBowlersList, activeBowlerId, soloOver]);
 
   useEffect(() => {
     if (innings === 1 && balls === 0 && !soloOver && tossStage === "call") {
@@ -164,19 +212,19 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
   }, [userTeam, mySquad, innings, balls, soloOver, tossStage]);
 
   useEffect(() => {
-    if (cooldownSec <= 0) return;
+    if (soloOver || cooldownSec <= 0) return;
     const t = setTimeout(() => setCooldownSec((c) => Math.max(0, c - 1)), 1000);
     return () => clearTimeout(t);
-  }, [cooldownSec]);
+  }, [cooldownSec, soloOver]);
 
   const maxBalls = matchOvers * 6;
   const maxBowlerOvers = matchOvers === 20 ? 4 : 2;
 
-  function configureInnings1Lineup(batsFirst) {
+  function configureInnings1Lineup(batsFirst, oppTeam = soloOpponent) {
     const lineup = batsFirst
       ? getTeamBatters(userTeam, mySquad)
-      : getTeamBatters(soloOpponent, [], mySquadNames);
-    const bowlTeam = batsFirst ? soloOpponent : userTeam;
+      : getTeamBatters(oppTeam, [], mySquadNames);
+    const bowlTeam = batsFirst ? oppTeam : userTeam;
     const oppBowlers = batsFirst
       ? getTeamBowlers(bowlTeam, [...lineup.map((b) => b.name), ...mySquadNames])
       : getTeamBowlers(bowlTeam, lineup.map((b) => b.name), mySquad);
@@ -188,11 +236,12 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
     setSoloComment(
       batsFirst
         ? `1st Innings: ${userTeam} batting first—set a big target!`
-        : `1st Innings: ${soloOpponent} batting first—bowl tight!`
+        : `1st Innings: ${oppTeam} batting first—bowl tight!`
     );
   }
 
-  function resetSolo() {
+  function resetSolo(nextOpp = soloOpponent) {
+    setSoloOpponent(nextOpp);
     setTossStage("call");
     setTossSummary("");
     setUserBatsFirst(true);
@@ -234,7 +283,7 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
         setTossWinner("ai");
         setUserBatsFirst(batsFirst);
         setTossSummary(`${soloOpponent} won the toss and elected to ${aiChoice} first`);
-        configureInnings1Lineup(batsFirst);
+        configureInnings1Lineup(batsFirst, soloOpponent);
         setTossStage("result");
       }
     }, 650);
@@ -244,28 +293,23 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
     const batsFirst = choice === "bat";
     setUserBatsFirst(batsFirst);
     setTossSummary(`${userTeam} won the toss and elected to ${choice} first`);
-    configureInnings1Lineup(batsFirst);
+    configureInnings1Lineup(batsFirst, soloOpponent);
     setTossStage("done");
   }
 
   useEffect(() => {
     fetchSeason(userId).then((s) => {
-      if (s && Array.isArray(s.leagueOpponents) && s.seasonRound < 14) {
-        setSoloOpponent(s.leagueOpponents[s.seasonRound] || initialOpponent);
-      } else if (s?.playoffSemi?.finalTeams) {
-        const opp = s.playoffSemi.finalTeams.find((t) => t && t !== userTeam);
-        if (opp) setSoloOpponent(opp);
-      } else if (s?.playoffSemi?.q1) {
-        const opp = s.playoffSemi.q1.find((t) => t && t !== userTeam) || s.playoffSemi.elim?.find((t) => t && t !== userTeam);
-        if (opp) setSoloOpponent(opp);
-      }
+      if (!s) return;
+      setSeason(s);
+      const next = getNextMatchInfo(s, userTeam);
+      if (next?.opponent) setSoloOpponent(next.opponent);
     }).catch(() => {});
-  }, [userId, userTeam, initialOpponent]);
+  }, [userId, userTeam]);
 
   useEffect(() => {
     socket.on("room_state", (data) => {
       setRoom(data);
-      const rem = Math.max(0, Math.ceil(((data.nextBallAt || 0) - Date.now()) / 1000));
+      const rem = data.matchOver ? 0 : Math.max(0, Math.ceil(((data.nextBallAt || 0) - Date.now()) / 1000));
       setCooldownSec(rem);
     });
     const params = new URLSearchParams(window.location.search);
@@ -306,7 +350,6 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
 
     const nextBalls = balls + 1;
     const ballLabel = out ? "W" : String(run);
-    setCooldownSec(fastMode ? 1 : 5);
     setCurrentOverBalls((prev) => (nextBalls % 6 === 1 ? [ballLabel] : [...prev, ballLabel]));
 
     const nextBatters = batters.map((b) => ({ ...b }));
@@ -333,9 +376,12 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
     const updatedBowlerRuns = { ...bowlerRuns, [activeBowlerId]: (bowlerRuns[activeBowlerId] || 0) + (out ? 0 : run) };
     const updatedBowlerWickets = { ...bowlerWickets, [activeBowlerId]: (bowlerWickets[activeBowlerId] || 0) + (out ? 1 : 0) };
 
+    const innEnded = nextBalls >= maxBalls || nextWkts >= nextBatters.length - 1;
+    const isMatchFinishedNow = innings === 2 && (nextRuns >= target || innEnded);
+
     let nextBowler = activeBowlerId;
     let nextLastBowler = lastOverBowlerId;
-    if (nextBalls % 6 === 0 && nextBalls < maxBalls) {
+    if (!innEnded && !isMatchFinishedNow && nextBalls % 6 === 0 && nextBalls < maxBalls) {
       const t = newStriker; newStriker = newNonStriker; newNonStriker = t;
       nextLastBowler = activeBowlerId;
       const eligible = activeBowlersList.find(
@@ -344,7 +390,6 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
       if (eligible) nextBowler = eligible.id;
     }
 
-    const innEnded = nextBalls >= maxBalls || nextWkts >= nextBatters.length - 1;
     if (innings === 1 && innEnded) {
       const nextIsUserBatting = !userBatsFirst;
       const inn2BatTeam = nextIsUserBatting ? userTeam : soloOpponent;
@@ -368,6 +413,7 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
       setTarget(nextRuns + 1);
       setInnings(2);
       setRuns(0); setWickets(0); setBalls(0);
+      setCooldownSec(0);
       setCurrentOverBalls([]);
       setBatters(inn2Lineup.map(withBatterForm));
       setStrikerIdx(0); setNonStrikerIdx(1); setNextIdx(2);
@@ -390,10 +436,11 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
     setActiveBowlerId(nextBowler);
     setLastOverBowlerId(nextLastBowler);
 
-    if (innings === 2 && (nextRuns >= target || innEnded)) {
+    if (isMatchFinishedNow) {
       const chasedSuccessfully = nextRuns >= target;
       const userWon = userBatsFirst ? !chasedSuccessfully : chasedSuccessfully;
       const wktsRemaining = Math.max(1, nextBatters.length - 1 - nextWkts);
+      setCooldownSec(0);
       setSoloOver(true);
 
       let resultText = "";
@@ -412,10 +459,37 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
         opponent: soloOpponent,
         userWon,
         nrrDelta: Math.max(0.1, Math.abs(firstScore - nextRuns) / 20)
-      }).catch(() => {});
+      })
+        .then((updatedSeason) => {
+          if (updatedSeason && updatedSeason.standings) setSeason(updatedSeason);
+        })
+        .catch(() => {});
     } else {
+      setCooldownSec(fastMode ? 1 : 5);
       setSoloComment(outcome.text);
     }
+  }
+
+  async function handleSimulateRestOfLeague() {
+    setSimulatingLeague(true);
+    try {
+      const updated = await simulateRemainingLeague(userId);
+      if (updated && updated.standings) setSeason(updated);
+    } catch (e) {}
+    setSimulatingLeague(false);
+  }
+
+  async function handleStartNewSeason() {
+    try {
+      const fresh = await startNewSeason(userTeam, userId);
+      if (fresh && fresh.standings) {
+        setSeason(fresh);
+        const next = getNextMatchInfo(fresh, userTeam);
+        resetSolo(next?.opponent || initialOpponent);
+        return;
+      }
+    } catch (e) {}
+    resetSolo(initialOpponent);
   }
 
   async function handleCreatePrivateRoom() {
@@ -467,6 +541,24 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
   const inn1TeamLabel = userBatsFirst ? userTeam : soloOpponent;
   const inn2TeamLabel = userBatsFirst ? soloOpponent : userTeam;
 
+  const currentStriker = batters[strikerIdx] || {};
+  const strikerScouting = getBatterScouting(currentStriker);
+  const currentBowlerObj = activeBowlersList.find((b) => b.id === activeBowlerId) || activeBowlersList[0] || BOWLERS[0];
+  const bowlerDeliveries = getBowlerDeliveries(currentBowlerObj);
+
+  // Season summary insights
+  const sortedStandings = season?.standings
+    ? Object.values(season.standings).sort((a, b) => (b.pts - a.pts) || (b.nrr - a.nrr))
+    : [];
+  const userRankIdx = sortedStandings.findIndex((r) => r.team === userTeam);
+  const userStanding = userRankIdx >= 0 ? sortedStandings[userRankIdx] : null;
+  const nextMatchInfo = getNextMatchInfo(season, userTeam);
+  const seasonChampion = season?.playoffSemi?.champion;
+  const seasonRound = season?.seasonRound || 0;
+  const qualifiedForPlayoffs =
+    seasonRound >= 14 &&
+    (season?.playoffSemi?.q1?.includes(userTeam) || season?.playoffSemi?.elim?.includes(userTeam));
+
   const roomBattingTeam = room
     ? room.innings === 1
       ? room.battingFirstRole === "guest"
@@ -495,10 +587,12 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
         <div className="bg-slate-950 border border-indigo-500/40 rounded-2xl p-5 sm:p-6 text-center space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-left border-b border-slate-800 pb-3">
             <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">Pre-Match Coin Toss</div>
+              <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">
+                {nextMatchInfo ? nextMatchInfo.label : "Pre-Match Coin Toss"}
+              </div>
               <div className="text-base font-extrabold text-white">{userTeam} vs {soloOpponent}</div>
             </div>
-            <select value={matchOvers} onChange={(e) => { setMatchOvers(Number(e.target.value)); }} className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs">
+            <select value={matchOvers} onChange={(e) => setMatchOvers(Number(e.target.value))} className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs">
               <option value={5}>5 Overs</option>
               <option value={20}>20 Overs</option>
             </select>
@@ -573,33 +667,106 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
           )}
 
           {soloOver && (
-            <div className="bg-emerald-950/50 border border-emerald-500/50 rounded-xl p-4 space-y-1.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">Match Result</div>
-              <div className="text-base sm:text-lg font-extrabold text-white">{soloComment}</div>
-              <div className="text-xs text-slate-300">
-                {inn1TeamLabel}: {firstScore}/{firstWickets} • {inn2TeamLabel}: {runs}/{wickets}
+            <div className="bg-emerald-950/50 border border-emerald-500/50 rounded-xl p-4 space-y-3">
+              <div className="space-y-1">
+                <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">Match Result</div>
+                <div className="text-base sm:text-lg font-extrabold text-white">{soloComment}</div>
+                <div className="text-xs text-slate-300">
+                  {inn1TeamLabel}: {firstScore}/{firstWickets} • {inn2TeamLabel}: {runs}/{wickets}
+                </div>
+                {soloMotm && (
+                  <div className="text-xs font-semibold text-amber-300 pt-0.5">
+                    🏆 Man of the Match: {soloMotm.name} ({soloMotm.summary})
+                  </div>
+                )}
               </div>
-              {soloMotm && (
-                <div className="text-xs font-semibold text-amber-300 pt-1">
-                  🏆 Man of the Match: {soloMotm.name} ({soloMotm.summary})
+
+              {userStanding && (
+                <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1.5 text-xs">
+                  <div className="font-bold text-indigo-300">
+                    {userTeam} is now #{userRankIdx + 1} • {userStanding.pts} PTS • {userStanding.nrr >= 0 ? "+" : ""}{Number(userStanding.nrr).toFixed(2)} NRR ({userStanding.played}P, {userStanding.won}W, {userStanding.lost}L)
+                  </div>
+                  {seasonRound === 14 && (
+                    <div className={`font-semibold ${qualifiedForPlayoffs ? "text-emerald-400" : "text-rose-400"}`}>
+                      {qualifiedForPlayoffs
+                        ? `🎉 ${userTeam} QUALIFIED for the IPL Playoffs!`
+                        : `${userTeam} finished outside the Top 4 and missed Playoffs.`}
+                    </div>
+                  )}
+                  {nextMatchInfo && !seasonChampion && (
+                    <div className="text-amber-300 font-semibold">
+                      Next: {nextMatchInfo.label}
+                    </div>
+                  )}
                 </div>
               )}
+
+              {seasonChampion && (
+                <div className="bg-amber-950/50 border border-amber-400/60 rounded-xl p-4 text-center space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-300">🏆 IPL Champion Crowned!</div>
+                  <div className="text-lg font-extrabold text-white">
+                    {seasonChampion} Won the IPL Trophy!
+                  </div>
+                  <div className="text-xs text-amber-200">
+                    Season MVP: {soloMotm?.name || TEAM_ROSTERS[seasonChampion]?.batters?.[0]?.name || "Virat Kohli"} • {userTeam} Career Trophies: {season?.trophies || 0}
+                  </div>
+                  <button
+                    onClick={handleStartNewSeason}
+                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-5 py-2 rounded-xl text-xs cursor-pointer"
+                  >
+                    Start New Season
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                {nextMatchInfo && !seasonChampion && (
+                  <button
+                    onClick={() => resetSolo(nextMatchInfo.opponent)}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer"
+                  >
+                    Next Match →
+                  </button>
+                )}
+                {seasonRound < 14 && !seasonChampion && (
+                  <button
+                    onClick={handleSimulateRestOfLeague}
+                    disabled={simulatingLeague}
+                    className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer"
+                  >
+                    {simulatingLeague ? "Simulating..." : "Simulate Rest of League →"}
+                  </button>
+                )}
+                {onOpenTable && (
+                  <button
+                    onClick={onOpenTable}
+                    className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer"
+                  >
+                    View Points Table
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
           <div className="flex flex-wrap justify-between items-center gap-3 bg-slate-950 border border-slate-800 rounded-xl p-4">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-indigo-300 mb-0.5">
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-xs font-semibold text-indigo-300">
                 {battingTeam} Batting {innings === 2 ? `(Chasing ${target})` : ""} • {userTeam} vs {soloOpponent}
               </div>
               {tossSummary && (
-                <div className="text-[11px] text-amber-300/90 mb-1">Toss: {tossSummary}</div>
+                <div className="text-[11px] text-amber-300/90">Toss: {tossSummary}</div>
               )}
               <div className="text-xl font-extrabold text-emerald-400">
                 {runs}/{wickets} ({Math.floor(balls / 6)}.{balls % 6} / {matchOvers}.0 ov)
               </div>
               <div className="text-xs text-slate-300 truncate">
-                Striker: {batters[strikerIdx]?.name}* ({batters[strikerIdx]?.runs}) • Bowler: {activeBowlersList.find((b) => b.id === activeBowlerId)?.name}
+                Striker: {currentStriker?.name}* ({currentStriker?.runs}) • Bowler: {currentBowlerObj?.name} ({currentBowlerObj?.style})
+              </div>
+              <div className="inline-flex flex-wrap items-center gap-1.5 text-[11px] bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg mt-1">
+                <span className="text-emerald-400 font-semibold">Strength: {strikerScouting.strengthLabel}</span>
+                <span className="text-slate-600">•</span>
+                <span className="text-rose-400 font-semibold">Weakness: {strikerScouting.weaknessLabel}</span>
               </div>
             </div>
             <div className="flex flex-wrap gap-2 items-center">
@@ -609,8 +776,9 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
               </select>
               <select
                 value={activeBowlerId}
-                disabled={balls % 6 !== 0 || soloOver}
+                disabled={isUserBatting || balls % 6 !== 0 || soloOver}
                 onChange={(e) => setActiveBowlerId(e.target.value)}
+                title={isUserBatting ? "Opponent selects their bowlers while you bat" : "Select bowler for the over"}
                 className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs disabled:opacity-60 max-w-full"
               >
                 {activeBowlersList.map((bw) => {
@@ -645,25 +813,54 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {(isUserBatting ? ["defend", "1", "4", "6"] : ["yorker", "bouncer", "spin", "slower"]).map((act) => (
-              <button key={act} disabled={cooldownSec > 0 || soloOver} onClick={() => playSoloBall(act)} className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer">{act}</button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setFastMode((f) => !f)}
-              className={`px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
-                fastMode
-                  ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-300"
-                  : "bg-slate-900 border-slate-700 text-slate-400"
-              }`}
-            >
-              {fastMode ? "Fast Mode (1s): ON" : "Fast Mode (1s): OFF (5s)"}
-            </button>
-            {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Next ball in {cooldownSec}s...</span>}
-          </div>
+          {!soloOver && (
+            <div className="flex flex-wrap items-center gap-2">
+              {isUserBatting
+                ? ["defend", "1", "4", "6"].map((act) => (
+                    <button
+                      key={act}
+                      disabled={cooldownSec > 0}
+                      onClick={() => playSoloBall(act)}
+                      className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer"
+                    >
+                      {act}
+                    </button>
+                  ))
+                : bowlerDeliveries.map((d) => (
+                    <button
+                      key={d.id}
+                      disabled={cooldownSec > 0}
+                      onClick={() => playSoloBall(d.id)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:bg-slate-800 disabled:text-slate-500 ${
+                        d.isSignature
+                          ? "bg-amber-500 hover:bg-amber-400 text-slate-950"
+                          : "bg-indigo-600 hover:bg-indigo-500 text-white"
+                      }`}
+                    >
+                      <span>{d.label}</span>
+                      {d.isSignature && (
+                        <span className="text-[10px] font-extrabold bg-slate-950/20 px-1.5 py-0.5 rounded">
+                          ★ {d.signatureBadge}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+              <button
+                type="button"
+                onClick={() => setFastMode((f) => !f)}
+                className={`px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
+                  fastMode
+                    ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-300"
+                    : "bg-slate-900 border-slate-700 text-slate-400"
+                }`}
+              >
+                {fastMode ? "Fast Mode (1s): ON" : "Fast Mode (1s): OFF (5s)"}
+              </button>
+              {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Next ball in {cooldownSec}s...</span>}
+            </div>
+          )}
 
-          {/* Full Batting & Bowling Scorecard */}
+          {/* Full 11-Player Batting & Bowling Scorecard */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             <div className="overflow-x-auto bg-slate-950 border border-slate-800 rounded-xl">
               <table className="w-full text-left text-xs">
@@ -679,7 +876,10 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
                 <tbody className="divide-y divide-slate-800/60">
                   {batters.map((b, i) => (
                     <tr key={b.name}>
-                      <td className="p-2 text-white whitespace-nowrap">{b.name} {i === strikerIdx && !b.out ? "*" : ""}</td>
+                      <td className="p-2 text-white whitespace-nowrap">
+                        {b.name} {i === strikerIdx && !b.out ? "*" : ""}
+                        {b.out && <span className="text-[10px] text-rose-400 ml-1">(out)</span>}
+                      </td>
                       <td className="p-2 text-right font-bold">{b.runs}</td>
                       <td className="p-2 text-right text-slate-400">{b.balls}</td>
                       <td className="p-2 text-right text-slate-400">{b.fours}</td>
@@ -705,7 +905,10 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
                     const bb = bowlerBalls[bw.id] || 0;
                     return (
                       <tr key={bw.id}>
-                        <td className="p-2 text-white whitespace-nowrap">{bw.name}</td>
+                        <td className="p-2 text-white whitespace-nowrap">
+                          {bw.name}
+                          <div className="text-[10px] text-slate-500">{bw.style}</div>
+                        </td>
                         <td className="p-2 text-right text-slate-300">{Math.floor(bb / 6)}.{bb % 6}</td>
                         <td className="p-2 text-right text-slate-300">{bowlerRuns[bw.id] || 0}</td>
                         <td className="p-2 text-right font-bold text-emerald-400">{bowlerWickets[bw.id] || 0}</td>
@@ -828,12 +1031,20 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
             </div>
           </div>
           <p className="text-sm text-slate-200">{room.commentary}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            {(isMyRoomBatting ? ["defend", "1", "4", "6"] : ["yorker", "bouncer", "spin", "slower"]).map((act) => (
-              <button key={act} disabled={cooldownSec > 0 || room.matchOver} onClick={() => socket.emit("play_ball", { code: roomCode, shot: act })} className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer">{act}</button>
-            ))}
-            {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Both players wait: {cooldownSec}s...</span>}
-          </div>
+          {!room.matchOver && (
+            <div className="flex flex-wrap items-center gap-2">
+              {isMyRoomBatting
+                ? ["defend", "1", "4", "6"].map((act) => (
+                    <button key={act} disabled={cooldownSec > 0} onClick={() => socket.emit("play_ball", { code: roomCode, shot: act })} className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer">{act}</button>
+                  ))
+                : getBowlerDeliveries(room.bowlerStats?.[room.activeBowlerId] || BOWLERS[0]).map((d) => (
+                    <button key={d.id} disabled={cooldownSec > 0} onClick={() => socket.emit("play_ball", { code: roomCode, shot: d.id })} className={`disabled:opacity-40 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${d.isSignature ? "bg-amber-500 text-slate-950" : "bg-slate-800 hover:bg-slate-700 text-white"}`}>
+                      {d.label}{d.isSignature ? ` ★` : ""}
+                    </button>
+                  ))}
+              {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Both players wait: {cooldownSec}s...</span>}
+            </div>
+          )}
         </div>
       )}
     </div>

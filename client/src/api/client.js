@@ -80,6 +80,15 @@ export async function submitMatchResult(payload) {
   return res.json();
 }
 
+export async function simulateRemainingLeague(userId = "default") {
+  const res = await fetch(`${API_URL}/api/season/simulate-league`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId })
+  });
+  return res.json();
+}
+
 export async function fetchPredictions() {
   const res = await fetch(`${API_URL}/api/predictions`);
   return res.json();

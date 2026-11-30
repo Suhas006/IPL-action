@@ -122,7 +122,14 @@ export default function App() {
             onProceedToMatch={() => setActiveTab("match")}
           />
         )}
-        {activeTab === "match" && <MatchArena userId={authUser.userId} userTeam={userTeam} mySquad={mySquad} />}
+        {activeTab === "match" && (
+          <MatchArena
+            userId={authUser.userId}
+            userTeam={userTeam}
+            mySquad={mySquad}
+            onOpenTable={() => setActiveTab("table")}
+          />
+        )}
         {activeTab === "table" && <PointsTable userId={authUser.userId} userTeam={userTeam} onChangeTeam={setUserTeam} />}
         {activeTab === "lineup" && <PlayingXI userTeam={userTeam} mySquad={mySquad} />}
         {activeTab === "quiz" && <GuessPlayer />}

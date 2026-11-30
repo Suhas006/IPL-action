@@ -101,7 +101,13 @@ router.post("/result", async (req, res) => {
           finalTeams: null,
           champion: null
         };
-        if (!top4.includes(season.userTeam)) season.seasonRound = 17;
+        if (!top4.includes(season.userTeam)) {
+          const q1W = season.playoffSemi.q1[Math.random() < 0.5 ? 0 : 1];
+          const elimW = season.playoffSemi.elim[Math.random() < 0.5 ? 0 : 1];
+          season.playoffSemi.finalTeams = [q1W, elimW];
+          season.playoffSemi.champion = Math.random() < 0.5 ? q1W : elimW;
+          season.seasonRound = 17;
+        }
       }
     } else if (season.seasonRound === 14) {
       // Qualifier 1 (#1 vs #2) or Eliminator (#3 vs #4)
@@ -128,6 +134,8 @@ router.post("/result", async (req, res) => {
           season.playoffSemi.finalTeams = [q1Winner, null];
           season.seasonRound = 15;
         } else {
+          season.playoffSemi.finalTeams = [q1Winner, q1Loser];
+          season.playoffSemi.champion = q1Winner;
           season.seasonRound = 17; // Eliminated
         }
       }
@@ -146,6 +154,70 @@ router.post("/result", async (req, res) => {
       season.playoffSemi.champion = userWon ? season.userTeam : opponent;
       if (userWon) season.trophies += 1;
       season.seasonRound = 17;
+    }
+
+    season.markModified("standings");
+    season.markModified("playoffSemi");
+    await season.save();
+    res.json(season);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post("/simulate-league", async (req, res) => {
+  try {
+    const { userId = "default" } = req.body;
+    const season = await Season.findOne({ userId });
+    if (!season) return res.status(404).json({ error: "Season not found" });
+
+    const st = season.standings;
+    while (season.seasonRound < 14) {
+      const opp = season.leagueOpponents[season.seasonRound] || TEAMS.find((t) => t !== season.userTeam);
+      const userWon = Math.random() < 0.55;
+      const nrrDelta = +(0.12 + Math.random() * 0.35).toFixed(2);
+      st[season.userTeam].played += 1;
+      st[opp].played += 1;
+      if (userWon) {
+        st[season.userTeam].won += 1;
+        st[season.userTeam].pts += 2;
+        st[season.userTeam].nrr += nrrDelta;
+        st[opp].lost += 1;
+        st[opp].nrr -= nrrDelta;
+      } else {
+        st[opp].won += 1;
+        st[opp].pts += 2;
+        st[opp].nrr += nrrDelta;
+        st[season.userTeam].lost += 1;
+        st[season.userTeam].nrr -= nrrDelta;
+      }
+      const others = TEAMS.filter((t) => t !== season.userTeam && t !== opp);
+      for (let i = 0; i < others.length; i += 2) {
+        if (!others[i + 1]) break;
+        const w = Math.random() < 0.5 ? others[i] : others[i + 1];
+        const l = w === others[i] ? others[i + 1] : others[i];
+        st[w].played += 1; st[w].won += 1; st[w].pts += 2; st[w].nrr += 0.18;
+        st[l].played += 1; st[l].lost += 1; st[l].nrr -= 0.18;
+      }
+      season.seasonRound += 1;
+    }
+
+    if (season.seasonRound === 14 && !season.playoffSemi?.q1) {
+      const top4 = getSorted(st).slice(0, 4).map((x) => x.team);
+      season.playoffSemi = {
+        q1: [top4[0], top4[1]],
+        elim: [top4[2], top4[3]],
+        q2: null,
+        finalTeams: null,
+        champion: null
+      };
+      if (!top4.includes(season.userTeam)) {
+        const q1W = season.playoffSemi.q1[Math.random() < 0.5 ? 0 : 1];
+        const elimW = season.playoffSemi.elim[Math.random() < 0.5 ? 0 : 1];
+        season.playoffSemi.finalTeams = [q1W, elimW];
+        season.playoffSemi.champion = Math.random() < 0.5 ? q1W : elimW;
+        season.seasonRound = 17;
+      }
     }
 
     season.markModified("standings");

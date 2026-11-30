@@ -2,11 +2,11 @@ export const TEAMS = ["CSK", "MI", "RCB", "KKR", "SRH", "RR", "DC", "PBKS", "GT"
 export const RETENTION_SLABS = [18, 14, 11, 18, 14, 4];
 
 export const BOWLERS = [
-  { id: 2, name: "Jasprit Bumrah", style: "Pace" },
-  { id: 5, name: "Rashid Khan", style: "Leg-Spin" },
-  { id: 7, name: "Ravindra Jadeja", style: "Left-arm Spin" },
-  { id: 9, name: "Pat Cummins", style: "Fast" },
-  { id: 12, name: "Yuzvendra Chahal", style: "Leg-Spin" }
+  { id: 2, name: "Jasprit Bumrah", style: "Right-Arm Fast", armStyle: "RAP", role: "Bowler" },
+  { id: 5, name: "Rashid Khan", style: "Right-Arm Leg-Spin", armStyle: "RLS", role: "All-Rounder" },
+  { id: 7, name: "Ravindra Jadeja", style: "Left-Arm Spin", armStyle: "LAS", role: "All-Rounder" },
+  { id: 9, name: "Pat Cummins", style: "Right-Arm Fast", armStyle: "RAP", role: "Bowler" },
+  { id: 12, name: "Yuzvendra Chahal", style: "Right-Arm Leg-Spin", armStyle: "RLS", role: "Bowler" }
 ];
 
 export const TEAM_ROSTERS = {
@@ -20,11 +20,11 @@ export const TEAM_ROSTERS = {
       { name: "Ravindra Jadeja", role: "All-Rounder" }
     ],
     bowlers: [
-      { id: "csk-1", name: "Matheesha Pathirana", style: "Right-arm Fast" },
-      { id: "csk-2", name: "Noor Ahmad", style: "Left-arm Wrist-Spin" },
-      { id: "csk-3", name: "Khaleel Ahmed", style: "Left-arm Fast" },
-      { id: "csk-4", name: "Ravichandran Ashwin", style: "Off-Spin" },
-      { id: "csk-5", name: "Tushar Deshpande", style: "Right-arm Medium" }
+      { id: "csk-1", name: "Matheesha Pathirana", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "csk-2", name: "Noor Ahmad", style: "Left-arm Chinaman", armStyle: "LAS", role: "Bowler" },
+      { id: "csk-3", name: "Khaleel Ahmed", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
+      { id: "csk-4", name: "Ravichandran Ashwin", style: "Right-arm Off-Spin", armStyle: "ROS", role: "All-Rounder" },
+      { id: "csk-5", name: "Tushar Deshpande", style: "Right-arm Medium", armStyle: "RAP", role: "Bowler" }
     ]
   },
   MI: {
@@ -37,11 +37,11 @@ export const TEAM_ROSTERS = {
       { name: "Naman Dhir", role: "All-Rounder" }
     ],
     bowlers: [
-      { id: "mi-1", name: "Jasprit Bumrah", style: "Right-arm Fast" },
-      { id: "mi-2", name: "Trent Boult", style: "Left-arm Fast" },
-      { id: "mi-3", name: "Deepak Chahar", style: "Right-arm Swing" },
-      { id: "mi-4", name: "Mitchell Santner", style: "Left-arm Spin" },
-      { id: "mi-5", name: "Karn Sharma", style: "Leg-Spin" }
+      { id: "mi-1", name: "Jasprit Bumrah", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "mi-2", name: "Trent Boult", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
+      { id: "mi-3", name: "Deepak Chahar", style: "Right-arm Swing", armStyle: "RAP", role: "Bowler" },
+      { id: "mi-4", name: "Mitchell Santner", style: "Left-arm Spin", armStyle: "LAS", role: "All-Rounder" },
+      { id: "mi-5", name: "Karn Sharma", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "Bowler" }
     ]
   },
   RCB: {
@@ -54,11 +54,11 @@ export const TEAM_ROSTERS = {
       { name: "Tim David", role: "Batter" }
     ],
     bowlers: [
-      { id: "rcb-1", name: "Josh Hazlewood", style: "Right-arm Fast" },
-      { id: "rcb-2", name: "Bhuvneshwar Kumar", style: "Right-arm Swing" },
-      { id: "rcb-3", name: "Yash Dayal", style: "Left-arm Fast" },
-      { id: "rcb-4", name: "Krunal Pandya", style: "Left-arm Spin" },
-      { id: "rcb-5", name: "Suyash Sharma", style: "Leg-Spin" }
+      { id: "rcb-1", name: "Josh Hazlewood", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "rcb-2", name: "Bhuvneshwar Kumar", style: "Right-arm Swing", armStyle: "RAP", role: "Bowler" },
+      { id: "rcb-3", name: "Yash Dayal", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
+      { id: "rcb-4", name: "Krunal Pandya", style: "Left-arm Spin", armStyle: "LAS", role: "All-Rounder" },
+      { id: "rcb-5", name: "Suyash Sharma", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "Bowler" }
     ]
   },
   KKR: {
@@ -71,11 +71,11 @@ export const TEAM_ROSTERS = {
       { name: "Andre Russell", role: "All-Rounder" }
     ],
     bowlers: [
-      { id: "kkr-1", name: "Varun Chakaravarthy", style: "Mystery Spin" },
-      { id: "kkr-2", name: "Harshit Rana", style: "Right-arm Fast" },
-      { id: "kkr-3", name: "Vaibhav Arora", style: "Right-arm Swing" },
-      { id: "kkr-4", name: "Spencer Johnson", style: "Left-arm Fast" },
-      { id: "kkr-5", name: "Anrich Nortje", style: "Express Pace" }
+      { id: "kkr-1", name: "Varun Chakaravarthy", style: "Mystery Off-Spin", armStyle: "ROS", role: "Bowler" },
+      { id: "kkr-2", name: "Harshit Rana", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "kkr-3", name: "Vaibhav Arora", style: "Right-arm Swing", armStyle: "RAP", role: "Bowler" },
+      { id: "kkr-4", name: "Spencer Johnson", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
+      { id: "kkr-5", name: "Anrich Nortje", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" }
     ]
   },
   SRH: {
@@ -88,11 +88,11 @@ export const TEAM_ROSTERS = {
       { name: "Abhinav Manohar", role: "Batter" }
     ],
     bowlers: [
-      { id: "srh-1", name: "Pat Cummins", style: "Right-arm Fast" },
-      { id: "srh-2", name: "Mohammed Shami", style: "Right-arm Seam" },
-      { id: "srh-3", name: "Harshal Patel", style: "Death Pace" },
-      { id: "srh-4", name: "Rahul Chahar", style: "Leg-Spin" },
-      { id: "srh-5", name: "Adam Zampa", style: "Leg-Spin" }
+      { id: "srh-1", name: "Pat Cummins", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "srh-2", name: "Mohammed Shami", style: "Right-arm Seam", armStyle: "RAP", role: "Bowler" },
+      { id: "srh-3", name: "Harshal Patel", style: "Right-arm Pace", armStyle: "RAP", role: "Bowler" },
+      { id: "srh-4", name: "Rahul Chahar", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "Bowler" },
+      { id: "srh-5", name: "Adam Zampa", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "Bowler" }
     ]
   },
   RR: {
@@ -105,11 +105,11 @@ export const TEAM_ROSTERS = {
       { name: "Shimron Hetmyer", role: "Batter" }
     ],
     bowlers: [
-      { id: "rr-1", name: "Jofra Archer", style: "Right-arm Fast" },
-      { id: "rr-2", name: "Sandeep Sharma", style: "Right-arm Swing" },
-      { id: "rr-3", name: "Wanindu Hasaranga", style: "Leg-Spin" },
-      { id: "rr-4", name: "Maheesh Theekshana", style: "Mystery Spin" },
-      { id: "rr-5", name: "Tushar Deshpande", style: "Right-arm Fast" }
+      { id: "rr-1", name: "Jofra Archer", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "rr-2", name: "Sandeep Sharma", style: "Right-arm Swing", armStyle: "RAP", role: "Bowler" },
+      { id: "rr-3", name: "Wanindu Hasaranga", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "All-Rounder" },
+      { id: "rr-4", name: "Maheesh Theekshana", style: "Mystery Off-Spin", armStyle: "ROS", role: "Bowler" },
+      { id: "rr-5", name: "Tushar Deshpande", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" }
     ]
   },
   DC: {
@@ -122,11 +122,11 @@ export const TEAM_ROSTERS = {
       { name: "Ashutosh Sharma", role: "Batter" }
     ],
     bowlers: [
-      { id: "dc-1", name: "Mitchell Starc", style: "Left-arm Fast" },
-      { id: "dc-2", name: "Kuldeep Yadav", style: "Left-arm Wrist-Spin" },
-      { id: "dc-3", name: "T Natarajan", style: "Left-arm Yorks" },
-      { id: "dc-4", name: "Mukesh Kumar", style: "Right-arm Seam" },
-      { id: "dc-5", name: "Mohit Sharma", style: "Right-arm Medium" }
+      { id: "dc-1", name: "Mitchell Starc", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
+      { id: "dc-2", name: "Kuldeep Yadav", style: "Left-arm Chinaman", armStyle: "LAS", role: "Bowler" },
+      { id: "dc-3", name: "T Natarajan", style: "Left-arm Pace", armStyle: "LAP", role: "Bowler" },
+      { id: "dc-4", name: "Mukesh Kumar", style: "Right-arm Seam", armStyle: "RAP", role: "Bowler" },
+      { id: "dc-5", name: "Mohit Sharma", style: "Right-arm Medium", armStyle: "RAP", role: "Bowler" }
     ]
   },
   PBKS: {
@@ -139,11 +139,11 @@ export const TEAM_ROSTERS = {
       { name: "Shashank Singh", role: "Batter" }
     ],
     bowlers: [
-      { id: "pbks-1", name: "Arshdeep Singh", style: "Left-arm Fast" },
-      { id: "pbks-2", name: "Yuzvendra Chahal", style: "Leg-Spin" },
-      { id: "pbks-3", name: "Marco Jansen", style: "Left-arm Pace" },
-      { id: "pbks-4", name: "Lockie Ferguson", style: "Express Pace" },
-      { id: "pbks-5", name: "Harpreet Brar", style: "Left-arm Spin" }
+      { id: "pbks-1", name: "Arshdeep Singh", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
+      { id: "pbks-2", name: "Yuzvendra Chahal", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "Bowler" },
+      { id: "pbks-3", name: "Marco Jansen", style: "Left-arm Pace", armStyle: "LAP", role: "All-Rounder" },
+      { id: "pbks-4", name: "Lockie Ferguson", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "pbks-5", name: "Harpreet Brar", style: "Left-arm Spin", armStyle: "LAS", role: "All-Rounder" }
     ]
   },
   GT: {
@@ -156,11 +156,11 @@ export const TEAM_ROSTERS = {
       { name: "Rahul Tewatia", role: "All-Rounder" }
     ],
     bowlers: [
-      { id: "gt-1", name: "Rashid Khan", style: "Leg-Spin" },
-      { id: "gt-2", name: "Kagiso Rabada", style: "Right-arm Fast" },
-      { id: "gt-3", name: "Mohammed Siraj", style: "Right-arm Fast" },
-      { id: "gt-4", name: "Prasidh Krishna", style: "Right-arm Fast" },
-      { id: "gt-5", name: "R Sai Kishore", style: "Left-arm Spin" }
+      { id: "gt-1", name: "Rashid Khan", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "All-Rounder" },
+      { id: "gt-2", name: "Kagiso Rabada", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "gt-3", name: "Mohammed Siraj", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "gt-4", name: "Prasidh Krishna", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "gt-5", name: "R Sai Kishore", style: "Left-arm Spin", armStyle: "LAS", role: "Bowler" }
     ]
   },
   LSG: {
@@ -173,11 +173,11 @@ export const TEAM_ROSTERS = {
       { name: "Ayush Badoni", role: "Batter" }
     ],
     bowlers: [
-      { id: "lsg-1", name: "Mayank Yadav", style: "Express Pace" },
-      { id: "lsg-2", name: "Avesh Khan", style: "Right-arm Fast" },
-      { id: "lsg-3", name: "Ravi Bishnoi", style: "Leg-Spin" },
-      { id: "lsg-4", name: "Mohsin Khan", style: "Left-arm Fast" },
-      { id: "lsg-5", name: "Akash Deep", style: "Right-arm Seam" }
+      { id: "lsg-1", name: "Mayank Yadav", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "lsg-2", name: "Avesh Khan", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "lsg-3", name: "Ravi Bishnoi", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "Bowler" },
+      { id: "lsg-4", name: "Mohsin Khan", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
+      { id: "lsg-5", name: "Akash Deep", style: "Right-arm Seam", armStyle: "RAP", role: "Bowler" }
     ]
   }
 };

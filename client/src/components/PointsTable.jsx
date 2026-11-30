@@ -90,9 +90,19 @@ export default function PointsTable({ userId = "Guest", userTeam, onChangeTeam }
           <div className="text-amber-300">IPL Final</div>
           <div className="font-semibold text-white mt-0.5">{playoffs.finalTeams ? playoffs.finalTeams.filter(Boolean).join(" vs ") : "TBD"}</div>
         </div>
-        <div className="bg-slate-950 border border-emerald-500/30 rounded-xl p-3">
-          <div className="text-emerald-400">Champion</div>
-          <div className="font-bold text-emerald-300 mt-0.5">{playoffs.champion || "In Progress"}</div>
+        <div className="bg-slate-950 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div className="text-emerald-400">Champion</div>
+            <div className="font-bold text-emerald-300 mt-0.5">{playoffs.champion || "In Progress"}</div>
+          </div>
+          {playoffs.champion && (
+            <button
+              onClick={() => handleTeamChange(userTeam)}
+              className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer"
+            >
+              Start New Season
+            </button>
+          )}
         </div>
       </div>
     </div>
