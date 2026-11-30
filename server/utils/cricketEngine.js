@@ -271,6 +271,8 @@ function applyBallToRoom(room, action) {
     if (nextBw) room.activeBowlerId = nextBw.id;
   }
 
+  const innings1Team = room.battingFirstRole === "guest" ? room.guestName : room.hostName;
+  const innings2Team = room.battingFirstRole === "guest" ? room.hostName : room.guestName;
   const inningsEnded = room.totalBalls >= maxBalls || room.totalWickets >= room.batters.length - 1;
   if (room.innings === 1 && inningsEnded) {
     room.firstInningsScore = room.totalRuns;
@@ -278,16 +280,16 @@ function applyBallToRoom(room, action) {
     room.targetRuns = room.firstInningsScore + 1;
     room.innings = 2;
     Object.assign(room, createInningsState());
-    room.commentary = `${outcome.text} End of 1st innings! ${room.guestName} needs ${room.targetRuns} runs.`;
+    room.commentary = `${outcome.text} End of 1st innings! ${innings2Team} needs ${room.targetRuns} runs.`;
   } else if (room.innings === 2) {
     if (room.totalRuns >= room.targetRuns) {
       room.matchOver = true;
-      room.winner = room.guestName;
-      room.commentary = `${outcome.text} ${room.guestName} WINS!`;
+      room.winner = innings2Team;
+      room.commentary = `${outcome.text} ${innings2Team} WINS!`;
     } else if (inningsEnded) {
       room.matchOver = true;
-      room.winner = room.hostName;
-      room.commentary = `${outcome.text} ${room.hostName} WINS!`;
+      room.winner = innings1Team;
+      room.commentary = `${outcome.text} ${innings1Team} WINS!`;
     } else {
       room.commentary = outcome.text;
     }

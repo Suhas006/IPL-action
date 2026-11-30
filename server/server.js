@@ -55,10 +55,48 @@ io.on("connection", (socket) => {
     if (room) socket.emit("room_state", room);
   });
 
+  socket.on("toss_flip", async ({ code, call }) => {
+    const cleanCode = String(code || "").toUpperCase();
+    const room = await Room.findOne({ code: cleanCode });
+    if (!room || room.tossStatus !== "pending") return;
+    const cleanCall = call === "Tails" ? "Tails" : "Heads";
+    const coin = Math.random() < 0.5 ? "Heads" : "Tails";
+    const winnerRole = coin === cleanCall ? "host" : "guest";
+    const winnerName = winnerRole === "host" ? room.hostName : room.guestName;
+    room.tossCoinResult = coin;
+    room.tossWinnerRole = winnerRole;
+    room.tossWinnerName = winnerName;
+    room.tossStatus = "deciding";
+    room.commentary = `Coin landed on ${coin}! ${winnerName} won the toss.`;
+    await room.save();
+    io.to(cleanCode).emit("room_state", room);
+  });
+
+  socket.on("toss_choose", async ({ code, choice }) => {
+    const cleanCode = String(code || "").toUpperCase();
+    const room = await Room.findOne({ code: cleanCode });
+    if (!room || room.tossStatus !== "deciding") return;
+    const cleanChoice = choice === "bowl" ? "bowl" : "bat";
+    const battingFirstRole =
+      cleanChoice === "bat"
+        ? room.tossWinnerRole
+        : room.tossWinnerRole === "host"
+          ? "guest"
+          : "host";
+    const battingFirstName = battingFirstRole === "host" ? room.hostName : room.guestName;
+    room.tossChoice = cleanChoice;
+    room.battingFirstRole = battingFirstRole;
+    room.tossSummary = `${room.tossWinnerName} won the toss and elected to ${cleanChoice} first`;
+    room.tossStatus = "done";
+    room.commentary = `Toss: ${room.tossSummary}. ${battingFirstName} bats first!`;
+    await room.save();
+    io.to(cleanCode).emit("room_state", room);
+  });
+
   socket.on("play_ball", async ({ code, shot }) => {
     const cleanCode = String(code || "").toUpperCase();
     const room = await Room.findOne({ code: cleanCode });
-    if (!room) return;
+    if (!room || (room.tossStatus && room.tossStatus !== "done")) return;
     if (Date.now() < (room.nextBallAt || 0)) return;
     applyBallToRoom(room, shot);
     room.nextBallAt = Date.now() + 5000;

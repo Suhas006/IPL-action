@@ -26,7 +26,14 @@ const RoomSchema = new mongoose.Schema(
     bowlerStats: { type: Object, default: {} },
     activeBowlerId: { type: Number, default: 2 },
     lastOverBowlerId: { type: Number, default: null },
-    nextBallAt: { type: Number, default: 0 }
+    nextBallAt: { type: Number, default: 0 },
+    tossStatus: { type: String, enum: ["pending", "deciding", "done"], default: "pending" },
+    tossCoinResult: { type: String, default: "" },
+    tossWinnerRole: { type: String, default: "" },
+    tossWinnerName: { type: String, default: "" },
+    tossChoice: { type: String, default: "" },
+    tossSummary: { type: String, default: "" },
+    battingFirstRole: { type: String, default: "host" }
   },
   { timestamps: true }
 );
