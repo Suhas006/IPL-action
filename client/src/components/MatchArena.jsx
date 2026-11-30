@@ -1,6 +1,27 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoom, fetchRoom, fetchSeason, findOnlineMatch, socket, submitMatchResult } from "../api/client.js";
 import { BOWLERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
+import {
+  getBaseBattingRating,
+  getBaseBowlingRating,
+  resolveSkillOutcome,
+  rollMatchDayForm
+} from "../utils/cricketEngine.js";
+
+function withBatterForm(b) {
+  const form = rollMatchDayForm();
+  return {
+    ...b,
+    batRating: getBaseBattingRating(b),
+    formMod: form.formMod,
+    formLabel: form.formLabel,
+    runs: 0,
+    balls: 0,
+    fours: 0,
+    sixes: 0,
+    out: false
+  };
+}
 
 function getTeamBatters(team, squad = []) {
   if (Array.isArray(squad) && squad.length >= 2) {
@@ -63,7 +84,7 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
   const [wickets, setWickets] = useState(0);
   const [balls, setBalls] = useState(0);
   const [batters, setBatters] = useState(() =>
-    getTeamBatters(userTeam, mySquad).map((b) => ({ ...b, runs: 0, balls: 0, fours: 0, sixes: 0, out: false }))
+    getTeamBatters(userTeam, mySquad).map(withBatterForm)
   );
   const [strikerIdx, setStrikerIdx] = useState(0);
   const [nonStrikerIdx, setNonStrikerIdx] = useState(1);
@@ -94,9 +115,7 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
 
   useEffect(() => {
     if (innings === 1 && balls === 0 && !soloOver) {
-      setBatters(
-        getTeamBatters(userTeam, mySquad).map((b) => ({ ...b, runs: 0, balls: 0, fours: 0, sixes: 0, out: false }))
-      );
+      setBatters(getTeamBatters(userTeam, mySquad).map(withBatterForm));
     }
   }, [userTeam, mySquad, innings, balls, soloOver]);
 
@@ -119,7 +138,7 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
     setRuns(0);
     setWickets(0);
     setBalls(0);
-    setBatters(lineup.map((b) => ({ ...b, runs: 0, balls: 0, fours: 0, sixes: 0, out: false })));
+    setBatters(lineup.map(withBatterForm));
     setStrikerIdx(0);
     setNonStrikerIdx(1);
     setNextIdx(2);
@@ -179,17 +198,17 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
 
   function playSoloBall(action) {
     if (soloOver || cooldownSec > 0) return;
-    const r = Math.random();
-    let run = 0;
-    let out = false;
-    if (action === "defend") { if (r < 0.04) out = true; else if (r > 0.75) run = 1; }
-    else if (action === "1") { if (r < 0.08) out = true; else if (r > 0.25) run = 1; }
-    else if (action === "4") { if (r < 0.20) out = true; else if (r < 0.38) run = 1; else run = 4; }
-    else if (action === "6") { if (r < 0.34) out = true; else if (r < 0.50) run = 2; else run = 6; }
-    else if (action === "yorker") { if (r < 0.28) out = true; else if (r > 0.70) run = 1; }
-    else if (action === "bouncer") { if (r < 0.22) out = true; else if (r > 0.75) run = 4; }
-    else if (action === "spin") { if (r < 0.25) out = true; else if (r > 0.80) run = 4; }
-    else { if (r < 0.18) out = true; else if (r > 0.85) run = 6; }
+    const activeStriker = batters[strikerIdx] || {};
+    const activeBowlerObj = activeBowlersList.find((b) => b.id === activeBowlerId) || { name: "Bowler", role: "Bowler" };
+    const outcome = resolveSkillOutcome({
+      action,
+      striker: activeStriker,
+      bowler: { ...activeBowlerObj, bowlRating: getBaseBowlingRating(activeBowlerObj) },
+      totalBalls: balls,
+      matchOvers
+    });
+    const run = outcome.runs;
+    const out = outcome.isWicket;
 
     const nextBalls = balls + 1;
     const ballLabel = out ? "W" : String(run);
@@ -248,7 +267,7 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
       setInnings(2);
       setRuns(0); setWickets(0); setBalls(0);
       setCurrentOverBalls([]);
-      setBatters(oppLineup.map((b) => ({ ...b, runs: 0, balls: 0, fours: 0, sixes: 0, out: false })));
+      setBatters(oppLineup.map(withBatterForm));
       setStrikerIdx(0); setNonStrikerIdx(1); setNextIdx(2);
       setLastOverBowlerId(null);
       setBowlerBalls({});
@@ -282,7 +301,7 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
         nrrDelta: Math.max(0.1, Math.abs(firstScore - nextRuns) / 20)
       }).catch(() => {});
     } else {
-      setSoloComment(out ? "WICKET!" : `${run} run(s) scored.`);
+      setSoloComment(outcome.text);
     }
   }
 
