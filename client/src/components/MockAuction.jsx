@@ -84,17 +84,53 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
       phase === "setup" ? +(maxPurse - retentionCost).toFixed(1) : purse;
 
     const takenIds = new Set([...baseSquad.map((p) => p.id), ...aiSoldIds]);
-    const pool = yearPool.filter((p) => !takenIds.has(p.id));
+    let overseasCount = baseSquad.filter((p) => p.country !== "India").length;
     const targetSize = 15;
 
-    for (const p of pool) {
-      if (baseSquad.length >= targetSize || baseSquad.length >= 25) break;
-      const cost = Number(p.price) || 2.0;
-      if (remainingPurse >= cost) {
-        baseSquad.push({ ...p, paid: cost, retained: false });
-        remainingPurse = +(remainingPurse - cost).toFixed(1);
-        takenIds.add(p.id);
+    const roleCounts = { "WK-Batter": 0, Batter: 0, "All-Rounder": 0, Bowler: 0 };
+    baseSquad.forEach((p) => {
+      if (roleCounts[p.role] !== undefined) roleCounts[p.role] += 1;
+    });
+    const roleQuotas = [
+      { role: "WK-Batter", target: 2 },
+      { role: "Bowler", target: 4 },
+      { role: "All-Rounder", target: 4 },
+      { role: "Batter", target: 5 }
+    ];
+
+    const pool = [...yearPool.filter((p) => !takenIds.has(p.id))].sort(() => Math.random() - 0.5);
+
+    function tryDraft(p) {
+      if (baseSquad.length >= targetSize || baseSquad.length >= 25) return false;
+      if (takenIds.has(p.id)) return false;
+      if (p.country !== "India" && overseasCount >= 4) return false;
+
+      const slotsLeft = Math.max(0, targetSize - baseSquad.length - 1);
+      const reserve = slotsLeft * 1.0;
+      const basePrice = Number(p.price) || 1.5;
+      const maxAffordable = Math.max(0, +(remainingPurse - reserve).toFixed(1));
+      if (maxAffordable < basePrice) return false;
+
+      const randomBump = Math.floor(Math.random() * 13) * 0.5;
+      const cost = Math.min(maxAffordable, +(basePrice + randomBump).toFixed(1));
+      baseSquad.push({ ...p, paid: cost, retained: false });
+      remainingPurse = +(remainingPurse - cost).toFixed(1);
+      takenIds.add(p.id);
+      if (p.country !== "India") overseasCount += 1;
+      if (roleCounts[p.role] !== undefined) roleCounts[p.role] += 1;
+      return true;
+    }
+
+    for (const q of roleQuotas) {
+      for (const p of pool) {
+        if ((roleCounts[q.role] || 0) >= q.target || baseSquad.length >= targetSize) break;
+        if (p.role === q.role) tryDraft(p);
       }
+    }
+
+    for (const p of pool) {
+      if (baseSquad.length >= targetSize) break;
+      tryDraft(p);
     }
 
     const aiIds = yearPool.filter((p) => !takenIds.has(p.id)).map((p) => p.id);
@@ -104,6 +140,7 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
     setLot(null);
     setAutoDraftSummary({
       count: baseSquad.length,
+      overseasCount,
       purseLeft: remainingPurse,
       players: baseSquad
     });
@@ -150,7 +187,7 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
   if (phase === "setup") {
     return (
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-5">
-        <div className="sticky top-2 z-10 bg-slate-900/95 backdrop-blur border border-slate-700/80 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+        <div className="sticky top-0 z-20 bg-slate-900 border border-slate-700 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-xl">
           <div className="text-xs">
             <div className="font-bold text-white">
               Retained: {retainedIds.length}/{maxRetentions} • Starting Purse: ₹{(maxPurse - retentionCost).toFixed(1)} Cr
@@ -263,7 +300,7 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
             <div>
               <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">Auto-Draft Complete</div>
               <div className="text-sm font-bold text-white">
-                Drafted {autoDraftSummary.count} Players • Remaining Purse: ₹{autoDraftSummary.purseLeft.toFixed(1)} Cr
+                Drafted {autoDraftSummary.count} Players ({autoDraftSummary.overseasCount}/4 Overseas) • Remaining Purse: ₹{autoDraftSummary.purseLeft.toFixed(1)} Cr
               </div>
             </div>
             {onProceedToMatch && (
@@ -313,31 +350,33 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
         </div>
       )}
 
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-semibold uppercase text-slate-400">All Registered Players ({available.length} shown)</div>
-          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-            <input value={auctionSearch} onChange={(e) => setAuctionSearch(e.target.value)} placeholder="Search name or country..." className="flex-1 sm:flex-initial min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs" />
-            <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-              <option value="ALL">All Teams</option>
-              {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
+      {available.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold uppercase text-slate-400">All Registered Players ({available.length} shown)</div>
+            <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+              <input value={auctionSearch} onChange={(e) => setAuctionSearch(e.target.value)} placeholder="Search name or country..." className="flex-1 sm:flex-initial min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs" />
+              <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                <option value="ALL">All Teams</option>
+                {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
+            {available.map((p) => (
+              <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white truncate">{p.name} ({p.country})</div>
+                  <div className="text-[11px] text-slate-400 truncate">
+                    {p.role} • Base ₹{Number(p.price || 2).toFixed(1)} Cr{p.highlight ? ` • ${p.highlight}` : ""}
+                  </div>
+                </div>
+                <button onClick={() => startLot(p)} className="bg-emerald-600 text-white text-xs px-3 py-1.5 rounded-lg shrink-0 cursor-pointer">Bid</button>
+              </div>
+            ))}
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
-          {available.map((p) => (
-            <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3">
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-white truncate">{p.name} ({p.country})</div>
-                <div className="text-[11px] text-slate-400 truncate">
-                  {p.role} • Base ₹{Number(p.price || 2).toFixed(1)} Cr{p.highlight ? ` • ${p.highlight}` : ""}
-                </div>
-              </div>
-              <button onClick={() => startLot(p)} className="bg-emerald-600 text-white text-xs px-3 py-1.5 rounded-lg shrink-0 cursor-pointer">Bid</button>
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

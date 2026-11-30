@@ -88,7 +88,17 @@ function rollMatchDayForm() {
   return { formMod: -12, formLabel: "Off Day" };
 }
 
-function createInningsState() {
+const INN2_BATTERS = [
+  { name: "Shubman Gill", role: "Batter" },
+  { name: "Yashasvi Jaiswal", role: "Batter" },
+  { name: "Sanju Samson", role: "WK-Batter" },
+  { name: "Rishabh Pant", role: "WK-Batter" },
+  { name: "Hardik Pandya", role: "All-Rounder" },
+  { name: "Shivam Dube", role: "All-Rounder" }
+];
+
+function createInningsState(inningsNum = 1) {
+  const lineup = inningsNum === 2 ? INN2_BATTERS : DEFAULT_BATTERS;
   const bowlerStats = {};
   BOWLERS.forEach((bw) => {
     const form = rollMatchDayForm();
@@ -109,7 +119,7 @@ function createInningsState() {
     totalWickets: 0,
     totalBalls: 0,
     recentBalls: [],
-    batters: DEFAULT_BATTERS.map((b) => {
+    batters: lineup.map((b) => {
       const form = rollMatchDayForm();
       return {
         ...b,
@@ -279,7 +289,7 @@ function applyBallToRoom(room, action) {
     room.firstInningsWickets = room.totalWickets;
     room.targetRuns = room.firstInningsScore + 1;
     room.innings = 2;
-    Object.assign(room, createInningsState());
+    Object.assign(room, createInningsState(2));
     room.commentary = `${outcome.text} End of 1st innings! ${innings2Team} needs ${room.targetRuns} runs.`;
   } else if (room.innings === 2) {
     if (room.totalRuns >= room.targetRuns) {

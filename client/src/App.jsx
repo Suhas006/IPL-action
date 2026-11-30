@@ -65,7 +65,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-3 sm:p-6 overflow-x-hidden">
+    <div className="min-h-screen bg-slate-950 text-slate-100 p-3 sm:p-6 overflow-x-clip">
       <div className="max-w-5xl mx-auto space-y-5">
         <AdBanner slotId={import.meta.env.VITE_AD_TOP_SLOT} />
         <header className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">

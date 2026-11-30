@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoom, fetchRoom, fetchSeason, findOnlineMatch, socket, submitMatchResult } from "../api/client.js";
-import { BOWLERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
+import { BOWLERS, PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
 import {
   getBaseBattingRating,
   getBaseBowlingRating,
@@ -23,7 +23,7 @@ function withBatterForm(b) {
   };
 }
 
-function getTeamBatters(team, squad = []) {
+function getTeamBatters(team, squad = [], excludeNames = []) {
   if (Array.isArray(squad) && squad.length >= 2) {
     const preferred = [
       ...squad.filter((p) => p.role !== "Bowler"),
@@ -31,17 +31,49 @@ function getTeamBatters(team, squad = []) {
     ];
     return preferred.slice(0, 6).map((p) => ({ name: p.name, role: p.role || "Batter" }));
   }
-  return (TEAM_ROSTERS[team]?.batters || TEAM_ROSTERS.CSK.batters).map((b) => ({ ...b }));
+  const excluded = new Set(excludeNames.map((n) => n.toLowerCase()));
+  const base = (TEAM_ROSTERS[team]?.batters || TEAM_ROSTERS.CSK.batters).filter(
+    (b) => !excluded.has(b.name.toLowerCase())
+  );
+  if (base.length >= 6) return base.slice(0, 6).map((b) => ({ ...b }));
+  const extras = PLAYERS.filter(
+    (p) =>
+      p.role !== "Bowler" &&
+      !excluded.has(p.name.toLowerCase()) &&
+      !base.some((b) => b.name.toLowerCase() === p.name.toLowerCase())
+  ).map((p) => ({ name: p.name, role: p.role }));
+  return [...base, ...extras].slice(0, 6).map((b) => ({ ...b }));
 }
 
-function getTeamBowlers(team, excludeNames = []) {
+function getTeamBowlers(team, excludeNames = [], userSquad = []) {
   const excluded = new Set(excludeNames.map((n) => n.toLowerCase()));
+  if (Array.isArray(userSquad) && userSquad.length >= 2) {
+    const squadBowlers = userSquad
+      .filter(
+        (p) =>
+          (p.role === "Bowler" || p.role === "All-Rounder") &&
+          !excluded.has(p.name.toLowerCase())
+      )
+      .slice(0, 5)
+      .map((p, idx) => ({ id: p.id || `sq-bw-${idx}`, name: p.name, style: p.style || "Pace", role: p.role }));
+    if (squadBowlers.length >= 3) return squadBowlers;
+  }
   const primary = (TEAM_ROSTERS[team]?.bowlers || BOWLERS).filter(
     (bw) => !excluded.has(bw.name.toLowerCase())
   );
   if (primary.length >= 3) return primary;
-  const fallback = BOWLERS.filter(
-    (bw) => !excluded.has(bw.name.toLowerCase()) && !primary.some((p) => p.name === bw.name)
+  const fallback = [
+    ...BOWLERS,
+    ...PLAYERS.filter((p) => p.role === "Bowler" || p.role === "All-Rounder").map((p) => ({
+      id: p.id,
+      name: p.name,
+      style: p.style,
+      role: p.role
+    }))
+  ].filter(
+    (bw) =>
+      !excluded.has(bw.name.toLowerCase()) &&
+      !primary.some((p) => p.name.toLowerCase() === bw.name.toLowerCase())
   );
   return [...primary, ...fallback].slice(0, 5);
 }
@@ -105,17 +137,18 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
   const [soloComment, setSoloComment] = useState("1st Innings: Play your opening ball!");
   const [soloOver, setSoloOver] = useState(false);
   const [cooldownSec, setCooldownSec] = useState(0);
+  const [fastMode, setFastMode] = useState(true);
   const [currentOverBalls, setCurrentOverBalls] = useState([]);
   const [firstInningsBatters, setFirstInningsBatters] = useState([]);
   const [firstInningsBowlers, setFirstInningsBowlers] = useState([]);
 
+  const mySquadNames = mySquad.map((p) => p.name);
   const isUserBatting = (innings === 1 && userBatsFirst) || (innings === 2 && !userBatsFirst);
   const battingTeam = isUserBatting ? userTeam : soloOpponent;
   const bowlingTeam = isUserBatting ? soloOpponent : userTeam;
-  const activeBowlersList = getTeamBowlers(
-    bowlingTeam,
-    batters.map((b) => b.name)
-  );
+  const activeBowlersList = isUserBatting
+    ? getTeamBowlers(bowlingTeam, [...batters.map((b) => b.name), ...mySquadNames])
+    : getTeamBowlers(bowlingTeam, batters.map((b) => b.name), mySquad);
   const [activeBowlerId, setActiveBowlerId] = useState(() => activeBowlersList[0]?.id || BOWLERS[0].id);
 
   useEffect(() => {
@@ -142,9 +175,11 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
   function configureInnings1Lineup(batsFirst) {
     const lineup = batsFirst
       ? getTeamBatters(userTeam, mySquad)
-      : getTeamBatters(soloOpponent);
+      : getTeamBatters(soloOpponent, [], mySquadNames);
     const bowlTeam = batsFirst ? soloOpponent : userTeam;
-    const oppBowlers = getTeamBowlers(bowlTeam, lineup.map((b) => b.name));
+    const oppBowlers = batsFirst
+      ? getTeamBowlers(bowlTeam, [...lineup.map((b) => b.name), ...mySquadNames])
+      : getTeamBowlers(bowlTeam, lineup.map((b) => b.name), mySquad);
     setBatters(lineup.map(withBatterForm));
     setStrikerIdx(0);
     setNonStrikerIdx(1);
@@ -271,7 +306,7 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
 
     const nextBalls = balls + 1;
     const ballLabel = out ? "W" : String(run);
-    setCooldownSec(5);
+    setCooldownSec(fastMode ? 1 : 5);
     setCurrentOverBalls((prev) => (nextBalls % 6 === 1 ? [ballLabel] : [...prev, ballLabel]));
 
     const nextBatters = batters.map((b) => ({ ...b }));
@@ -316,8 +351,10 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
       const inn2BowlTeam = nextIsUserBatting ? soloOpponent : userTeam;
       const inn2Lineup = nextIsUserBatting
         ? getTeamBatters(userTeam, mySquad)
-        : getTeamBatters(soloOpponent);
-      const inn2Bowlers = getTeamBowlers(inn2BowlTeam, inn2Lineup.map((b) => b.name));
+        : getTeamBatters(soloOpponent, [], mySquadNames);
+      const inn2Bowlers = nextIsUserBatting
+        ? getTeamBowlers(inn2BowlTeam, [...inn2Lineup.map((b) => b.name), ...mySquadNames])
+        : getTeamBowlers(inn2BowlTeam, inn2Lineup.map((b) => b.name), mySquad);
       const inn1BowlerSummary = activeBowlersList.map((bw) => ({
         name: bw.name,
         runs: updatedBowlerRuns[bw.id] || 0,
@@ -612,6 +649,17 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", mySquad
             {(isUserBatting ? ["defend", "1", "4", "6"] : ["yorker", "bouncer", "spin", "slower"]).map((act) => (
               <button key={act} disabled={cooldownSec > 0 || soloOver} onClick={() => playSoloBall(act)} className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer">{act}</button>
             ))}
+            <button
+              type="button"
+              onClick={() => setFastMode((f) => !f)}
+              className={`px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
+                fastMode
+                  ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-300"
+                  : "bg-slate-900 border-slate-700 text-slate-400"
+              }`}
+            >
+              {fastMode ? "Fast Mode (1s): ON" : "Fast Mode (1s): OFF (5s)"}
+            </button>
             {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Next ball in {cooldownSec}s...</span>}
           </div>
 
