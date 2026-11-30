@@ -93,6 +93,48 @@ function getTeamBatters(team, squad = [], excludeNames = [], yrNum = 2025) {
   return [...combined, ...extras].slice(0, 11).map((b) => ({ name: b.name, role: b.role || "Batter", style: b.style || "" }));
 }
 
+function getFullFranchiseSquad(team, yrNum = 2025) {
+  const seen = new Set();
+  const list = [];
+  const addPlayer = (p) => {
+    if (!p?.name) return;
+    const key = p.name.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    const dbMatch = PLAYERS.find((pl) => pl.name.toLowerCase() === key);
+    list.push({
+      id: `${team}-${list.length}-${p.name}`,
+      name: p.name,
+      role: p.role || dbMatch?.role || "Batter",
+      style: p.style || dbMatch?.style || "",
+      country: p.country || dbMatch?.country || "India"
+    });
+  };
+
+  PLAYERS.filter(
+    (p) =>
+      p.team === team &&
+      (!p.fromYear || yrNum >= p.fromYear) &&
+      (!p.toYear || yrNum <= p.toYear)
+  ).forEach(addPlayer);
+
+  (TEAM_ROSTERS[team]?.batters || []).forEach((b) => {
+    if (isPlayerValidForYear(b.name, yrNum)) addPlayer({ name: b.name, role: b.role || "Batter" });
+  });
+  (TEAM_ROSTERS[team]?.bowlers || []).forEach((bw) => {
+    if (isPlayerValidForYear(bw.name, yrNum)) addPlayer({ name: bw.name, role: bw.role || "Bowler", style: bw.style || "" });
+  });
+
+  if (list.length < 15) {
+    PLAYERS.filter(
+      (p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear)
+    ).forEach((p) => {
+      if (list.length < 15) addPlayer(p);
+    });
+  }
+  return list.slice(0, 15);
+}
+
 function getTeamBowlers(team, excludeNames = [], userSquad = [], yrNum = 2025) {
   const excluded = new Set(excludeNames.map((n) => n.toLowerCase()));
   if (Array.isArray(userSquad) && userSquad.length >= 2) {
@@ -226,6 +268,18 @@ export default function MatchArena({
   const [privateCooldown, setPrivateCooldown] = useState(0);
   const [copiedLink, setCopiedLink] = useState(false);
   const qrRef = useRef(null);
+  const [clientId] = useState(() => {
+    try {
+      const existing = localStorage.getItem("ipl_mern_client_id");
+      if (existing) return existing;
+      const fresh = `cli-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`;
+      localStorage.setItem("ipl_mern_client_id", fresh);
+      return fresh;
+    } catch {
+      return `cli-${Math.random().toString(36).slice(2, 10)}`;
+    }
+  });
+  const [myRoomXIs, setMyRoomXIs] = useState({});
 
   // Online All State (strictly isolated from Private Room)
   const [onlineTeam, setOnlineTeam] = useState("CSK");
@@ -466,14 +520,19 @@ export default function MatchArena({
       setPrivateCode(r.code);
       setPrivateRoom(r);
       setPrivateStatus("Waiting for friend to join...");
+      try {
+        sessionStorage.setItem("ipl_mern_private_room", JSON.stringify({ code: r.code, role: role || "host" }));
+      } catch {}
     }
 
-    function onOnlineMatched({ role, room: r }) {
+    function onOnlineMatched({ role, room: r, assignedTeam }) {
       setOnlineRole(role || "host");
       setOnlineCode(r.code);
       setOnlineRoom(r);
       setOnlineSearching(false);
-      setOnlineStatus(`Matched with ${role === "host" ? r.guestName : r.hostName}!`);
+      const myAssigned = assignedTeam || (role === "host" ? r.hostTeam : r.guestTeam);
+      const oppAssigned = role === "host" ? r.guestTeam : r.hostTeam;
+      setOnlineStatus(`Matched! You: ${myAssigned} vs Opponent: ${oppAssigned}`);
     }
 
     function onOnlineQueued() {
@@ -485,6 +544,9 @@ export default function MatchArena({
       setPrivateRoom((prev) => {
         if (prev && prev.code === code) {
           setPrivateStatus(message || "Friend left the room.");
+          try {
+            sessionStorage.removeItem("ipl_mern_private_room");
+          } catch {}
           return null;
         }
         return prev;
@@ -504,12 +566,39 @@ export default function MatchArena({
       setOnlineSearching(false);
     }
 
-    socket.on("connect", () => setSocketStatus("connected"));
+    function onConnect() {
+      setSocketStatus("connected");
+      try {
+        const saved = sessionStorage.getItem("ipl_mern_private_room");
+        if (saved) {
+          const { code, role } = JSON.parse(saved);
+          if (code) {
+            socket.emit(
+              "join_room",
+              { code: code.trim().toUpperCase(), preferRole: role, playerName: userTeam || userId, clientId },
+              (res) => {
+                if (res?.ok && res.room) {
+                  setPrivateRole(res.role || role || "host");
+                  setPrivateCode(res.room.code);
+                  setPrivateRoom(res.room);
+                } else if (res && !res.ok) {
+                  sessionStorage.removeItem("ipl_mern_private_room");
+                }
+              }
+            );
+          }
+        }
+      } catch {}
+    }
+
+    socket.on("connect", onConnect);
     socket.on("disconnect", () => setSocketStatus("disconnected"));
     socket.on("connect_error", () => setSocketStatus("connecting"));
     socket.on("room_created", onRoomCreated);
     socket.on("room_update", applyRoomUpdate);
     socket.on("ball_result", applyRoomUpdate);
+    socket.on("innings_break", applyRoomUpdate);
+    socket.on("match_complete", applyRoomUpdate);
     socket.on("toss_result", applyRoomUpdate);
     socket.on("online_matched", onOnlineMatched);
     socket.on("online_queued", onOnlineQueued);
@@ -525,27 +614,38 @@ export default function MatchArena({
       setJoinCode(clean);
       ensureSocketConnected()
         .then(() => {
-          socket.emit("join_room", { code: clean, playerName: userTeam || userId }, (res) => {
-            if (res && !res.ok) setPrivateStatus(res.message || "Room not found");
+          socket.emit("join_room", { code: clean, playerName: userTeam || userId, clientId }, (res) => {
+            if (res && !res.ok) {
+              setPrivateStatus(res.message || "Room not found");
+            } else if (res?.ok && res.room) {
+              setPrivateRole(res.role || "guest");
+              setPrivateCode(res.room.code);
+              setPrivateRoom(res.room);
+              try {
+                sessionStorage.setItem("ipl_mern_private_room", JSON.stringify({ code: res.room.code, role: res.role || "guest" }));
+              } catch {}
+            }
           });
         })
         .catch((err) => setPrivateStatus(err.message));
     }
 
     return () => {
-      socket.off("connect");
+      socket.off("connect", onConnect);
       socket.off("disconnect");
       socket.off("connect_error");
       socket.off("room_created", onRoomCreated);
       socket.off("room_update", applyRoomUpdate);
       socket.off("ball_result", applyRoomUpdate);
+      socket.off("innings_break", applyRoomUpdate);
+      socket.off("match_complete", applyRoomUpdate);
       socket.off("toss_result", applyRoomUpdate);
       socket.off("online_matched", onOnlineMatched);
       socket.off("online_queued", onOnlineQueued);
       socket.off("opponent_left", onOpponentLeft);
       socket.off("room_error", onRoomError);
     };
-  }, [userId, userTeam]);
+  }, [userId, userTeam, clientId]);
 
   useEffect(() => {
     if (mode !== "private" || !privateCode || !qrRef.current || typeof window.QRCode === "undefined") return;
@@ -941,7 +1041,8 @@ export default function MatchArena({
           hostTeam: privateHostTeam,
           matchYear: privateYear,
           matchOvers: privateOvers,
-          includeAuction: privateIncludeAuction
+          includeAuction: privateIncludeAuction,
+          clientId
         },
         (res) => {
           if (res?.ok && res.room) {
@@ -949,6 +1050,9 @@ export default function MatchArena({
             setPrivateCode(res.room.code);
             setPrivateRoom(res.room);
             setPrivateStatus("Waiting for friend to join...");
+            try {
+              sessionStorage.setItem("ipl_mern_private_room", JSON.stringify({ code: res.room.code, role: res.role || "host" }));
+            } catch {}
           } else {
             setPrivateStatus(res?.message || "Could not create room.");
           }
@@ -969,13 +1073,17 @@ export default function MatchArena({
     setPrivateRole("guest");
     try {
       await ensureSocketConnected();
-      socket.emit("join_room", { code: clean, playerName: userTeam || userId }, (res) => {
+      socket.emit("join_room", { code: clean, playerName: userTeam || userId, clientId }, (res) => {
         if (res && !res.ok) {
           setPrivateStatus(res.message || "Room not found or already full");
         } else if (res?.ok && res.room) {
+          setPrivateRole(res.role || "guest");
           setPrivateCode(res.room.code);
           setPrivateRoom(res.room);
           setPrivateStatus("");
+          try {
+            sessionStorage.setItem("ipl_mern_private_room", JSON.stringify({ code: res.room.code, role: res.role || "guest" }));
+          } catch {}
         }
       });
     } catch (err) {
@@ -985,6 +1093,9 @@ export default function MatchArena({
 
   function handleLeavePrivateRoom() {
     if (privateCode) socket.emit("leave_room", { code: privateCode });
+    try {
+      sessionStorage.removeItem("ipl_mern_private_room");
+    } catch {}
     setPrivateRoom(null);
     setPrivateCode("");
     setPrivateStatus("");
@@ -1007,7 +1118,7 @@ export default function MatchArena({
     try {
       await ensureSocketConnected();
       setOnlineStatus("Searching for an online opponent...");
-      socket.emit("find_online_match", { playerName: onlineTeam, team: onlineTeam, matchOvers: 5 });
+      socket.emit("find_online_match", { playerName: onlineTeam, team: onlineTeam, matchOvers: 5, clientId });
     } catch (err) {
       setOnlineSearching(false);
       setOnlineStatus(err.message);
@@ -1179,28 +1290,20 @@ export default function MatchArena({
           </div>
         );
       }
-      const oppUsedNames =
-        role === "host" && Array.isArray(roomObj.guestXI) && roomObj.guestXI.length > 0
-          ? roomObj.guestXI.map((p) => p.name)
-          : role === "guest" && Array.isArray(roomObj.hostXI) && roomObj.hostXI.length > 0
-            ? roomObj.hostXI.map((p) => p.name)
-            : [];
-      const myPool = getTeamBatters(myTeam, [], oppUsedNames, roomYr).map((p, idx) => ({
-        ...p,
-        id: `${myTeam}-${idx}-${p.name}`,
-        country: PLAYERS.find((pl) => pl.name === p.name)?.country || "India"
-      }));
+      const myPool = getFullFranchiseSquad(myTeam, roomYr);
       return (
         <div className="space-y-3">
           <PlayingXI
+            key={`${roomObj.code}-${role}-${myTeam}`}
             careerMode
             auctionYear={String(roomYr)}
             userTeam={myTeam}
             mySquad={myPool}
             nextMatchLabel={`${isOnline ? "Online All" : `Private Room IPL ${roomYr}`} • ${myTeam} vs ${oppTeam}`}
-            onConfirmXI={(xi, impact) =>
-              socket.emit("submit_playing_xi", { code: roomObj.code, role, xi, impactPlayer: impact })
-            }
+            onConfirmXI={(xi, impact) => {
+              setMyRoomXIs((prev) => ({ ...prev, [`${roomObj.code}-${role}`]: { xi, impact } }));
+              socket.emit("submit_playing_xi", { code: roomObj.code, role, xi, impactPlayer: impact });
+            }}
           />
         </div>
       );

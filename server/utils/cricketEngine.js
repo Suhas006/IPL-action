@@ -400,10 +400,11 @@ function resolveSkillOutcome({ action, striker, bowler, totalBalls = 0, matchOve
 }
 
 function applyBallToRoom(room, batShot = "1", bowlDelivery = "Outswinger") {
-  if (room.matchOver) return room;
+  if (room.matchOver) return { room, event: "match_complete" };
   const maxBalls = room.matchOvers * 6;
   const maxBowlerOvers = room.matchOvers === 20 ? 4 : 2;
-  const striker = room.batters[room.strikerIdx];
+  const maxWickets = Math.min(10, Math.max(1, (room.batters || []).length - 1));
+  const striker = room.batters[room.strikerIdx] || room.batters[0];
   const bowlerIds = Object.keys(room.bowlerStats || {});
   const bowler = room.bowlerStats[room.activeBowlerId] || room.bowlerStats[bowlerIds[0]];
   const shotOutcome = resolveSkillOutcome({
@@ -455,7 +456,7 @@ function applyBallToRoom(room, batShot = "1", bowlDelivery = "Outswinger") {
     }
   }
 
-  const inningsEnded = room.totalBalls >= maxBalls || room.totalWickets >= room.batters.length - 1;
+  const inningsEnded = room.totalBalls >= maxBalls || room.totalWickets >= maxWickets;
   if (!inningsEnded && room.totalBalls % 6 === 0 && room.totalBalls < maxBalls) {
     const tmp = room.strikerIdx;
     room.strikerIdx = room.nonStrikerIdx;
@@ -469,6 +470,7 @@ function applyBallToRoom(room, batShot = "1", bowlDelivery = "Outswinger") {
 
   const innings1Team = room.battingFirstRole === "guest" ? room.guestName : room.hostName;
   const innings2Team = room.battingFirstRole === "guest" ? room.hostName : room.guestName;
+  let event = "ball";
   if (room.innings === 1 && inningsEnded) {
     room.firstInningsScore = room.totalRuns;
     room.firstInningsWickets = room.totalWickets;
@@ -480,16 +482,19 @@ function applyBallToRoom(room, batShot = "1", bowlDelivery = "Outswinger") {
       ? inn2BowlSource.filter((p) => p.role === "Bowler" || p.role === "All-Rounder").slice(0, 5)
       : null;
     Object.assign(room, createInningsState(2, inn2Batters, inn2Bowlers));
-    room.commentary = `${outcome.text} End of 1st innings! ${innings2Team} needs ${room.targetRuns} runs.`;
+    room.commentary = `${outcome.text} End of 1st innings (${room.firstInningsScore}/${room.firstInningsWickets})! ${innings2Team} needs ${room.targetRuns} runs.`;
+    event = "innings_break";
   } else if (room.innings === 2) {
     if (room.totalRuns >= room.targetRuns) {
       room.matchOver = true;
       room.winner = innings2Team;
       room.commentary = `${outcome.text} ${innings2Team} WINS!`;
+      event = "match_complete";
     } else if (inningsEnded) {
       room.matchOver = true;
       room.winner = innings1Team;
       room.commentary = `${outcome.text} ${innings1Team} WINS!`;
+      event = "match_complete";
     } else {
       room.commentary = `[${batShot} vs ${bowlDelivery}] ${outcome.text}`;
     }
@@ -497,7 +502,7 @@ function applyBallToRoom(room, batShot = "1", bowlDelivery = "Outswinger") {
     room.commentary = `[${batShot} vs ${bowlDelivery}] ${outcome.text}`;
   }
 
-  return room;
+  return { room, event };
 }
 
 module.exports = {

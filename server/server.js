@@ -100,7 +100,7 @@ async function resolveSimultaneousBall(cleanCode) {
   const batShot = isHostBatting ? hostMove : guestMove;
   const bowlDelivery = isHostBatting ? guestMove : hostMove;
 
-  applyBallToRoom(room, batShot, bowlDelivery);
+  const { event } = applyBallToRoom(room, batShot, bowlDelivery);
   room.pendingHostMove = "";
   room.pendingGuestMove = "";
   room.turnStartedAt = 0;
@@ -109,12 +109,17 @@ async function resolveSimultaneousBall(cleanCode) {
   await room.save();
 
   io.to(cleanCode).emit("ball_result", room);
+  if (event === "innings_break") {
+    io.to(cleanCode).emit("innings_break", room);
+  } else if (event === "match_complete") {
+    io.to(cleanCode).emit("match_complete", room);
+  }
   io.to(cleanCode).emit("room_update", room);
   io.to(cleanCode).emit("room_state", room);
 }
 
 io.on("connection", (socket) => {
-  socket.on("create_room", async ({ hostName = "Player 1", hostTeam = "CSK", matchYear = "2025", matchOvers = 5, includeAuction = false } = {}, ack) => {
+  socket.on("create_room", async ({ hostName = "Player 1", hostTeam = "CSK", matchYear = "2025", matchOvers = 5, includeAuction = false, clientId = "" } = {}, ack) => {
     try {
       const code = makeRoomCode();
       const initial = createInningsState();
@@ -124,6 +129,8 @@ io.on("connection", (socket) => {
         status: "waiting",
         hostName: hostTeam || hostName,
         guestName: "Waiting for friend...",
+        hostClientId: String(clientId || ""),
+        guestClientId: "",
         matchYear: String(matchYear || "2025"),
         hostTeam: hostTeam || hostName,
         guestTeam: "",
@@ -148,6 +155,7 @@ io.on("connection", (socket) => {
     try {
       const rawCode = typeof payload === "string" ? payload : payload?.code;
       const playerName = typeof payload === "object" ? payload?.playerName : null;
+      const clientId = typeof payload === "object" ? String(payload?.clientId || "") : "";
       const cleanCode = String(rawCode || "").trim().toUpperCase();
       if (!cleanCode) {
         if (typeof ack === "function") ack({ ok: false, message: "Enter a valid room code." });
@@ -161,7 +169,7 @@ io.on("connection", (socket) => {
         return;
       }
 
-      // Cancel any pending 60s disconnect grace timer
+      // Cancel any pending 30-minute disconnect grace timer
       if (disconnectTimers.has(cleanCode)) {
         clearTimeout(disconnectTimers.get(cleanCode));
         disconnectTimers.delete(cleanCode);
@@ -172,12 +180,28 @@ io.on("connection", (socket) => {
       const guestAlive = rs.guestSocketId && Boolean(io.sockets.sockets.get(rs.guestSocketId));
 
       let assignedRole = null;
-      if (rs.hostSocketId === socket.id || (!hostAlive && !room.isPublic && payload?.preferRole === "host")) {
+      if (
+        (clientId && room.hostClientId && clientId === room.hostClientId) ||
+        rs.hostSocketId === socket.id ||
+        (!hostAlive && !room.isPublic && payload?.preferRole === "host")
+      ) {
         assignedRole = "host";
         rs.hostSocketId = socket.id;
-      } else if (rs.guestSocketId === socket.id || !guestAlive) {
+        if (clientId && !room.hostClientId) {
+          room.hostClientId = clientId;
+          await room.save();
+        }
+      } else if (
+        (clientId && room.guestClientId && clientId === room.guestClientId) ||
+        rs.guestSocketId === socket.id ||
+        (!guestAlive && (!room.guestClientId || !clientId))
+      ) {
         assignedRole = "guest";
         rs.guestSocketId = socket.id;
+        if (clientId && !room.guestClientId) {
+          room.guestClientId = clientId;
+          await room.save();
+        }
       } else if (!room.isPublic) {
         socket.emit("room_error", { message: "Room is full (2/2)" });
         if (typeof ack === "function") ack({ ok: false, message: "Room is full (2/2)" });
@@ -270,8 +294,9 @@ io.on("connection", (socket) => {
     io.to(cleanCode).emit("room_state", room);
   });
 
-  socket.on("find_online_match", async ({ playerName = "Online Player", team = "", matchOvers = 5 } = {}) => {
+  socket.on("find_online_match", async ({ playerName = "Online Player", team = "", matchOvers = 5, clientId = "" } = {}) => {
     try {
+      const MODERN_TEAMS = ["CSK", "MI", "RCB", "KKR", "SRH", "RR", "DC", "PBKS", "GT", "LSG"];
       const displayTeam = team || playerName;
       purgeQueue(socket.id);
       if (onlineQueue.length > 0) {
@@ -280,18 +305,24 @@ io.on("connection", (socket) => {
         if (oppSocket) {
           const code = makeRoomCode();
           const initial = createInningsState();
+          const oppTeam = opp.team || opp.playerName;
+          const assignedGuestTeam = displayTeam === oppTeam
+            ? (MODERN_TEAMS.find((t) => t !== oppTeam) || "MI")
+            : displayTeam;
           const room = await Room.create({
             code,
             isPublic: true,
             status: "active",
             matchYear: "2025",
-            hostTeam: opp.team || opp.playerName,
-            guestTeam: displayTeam,
-            hostName: opp.playerName,
-            guestName: displayTeam,
+            hostTeam: oppTeam,
+            guestTeam: assignedGuestTeam,
+            hostName: oppTeam,
+            guestName: assignedGuestTeam,
+            hostClientId: String(opp.clientId || ""),
+            guestClientId: String(clientId || ""),
             matchOvers: opp.matchOvers || matchOvers,
             setupPhase: "playing_xi",
-            commentary: `Matched! Lock in your Playing XI for ${opp.playerName} vs ${displayTeam}.`,
+            commentary: `Matched! ${oppTeam} vs ${assignedGuestTeam}. Lock in your Playing XI!`,
             ...initial
           });
           oppSocket.join(code);
@@ -300,8 +331,8 @@ io.on("connection", (socket) => {
           socketMeta.set(socket.id, { code, role: "guest", isPublic: true });
           roomSockets.set(code, { hostSocketId: opp.socketId, guestSocketId: socket.id });
 
-          oppSocket.emit("online_matched", { role: "host", room });
-          socket.emit("online_matched", { role: "guest", room });
+          oppSocket.emit("online_matched", { role: "host", room, assignedTeam: oppTeam });
+          socket.emit("online_matched", { role: "guest", room, assignedTeam: assignedGuestTeam });
           io.to(code).emit("room_update", room);
           return;
         }
@@ -311,6 +342,7 @@ io.on("connection", (socket) => {
         socketId: socket.id,
         playerName: displayTeam,
         team: displayTeam,
+        clientId: String(clientId || ""),
         matchOvers,
         joinedAt: Date.now()
       });
@@ -457,7 +489,7 @@ io.on("connection", (socket) => {
       } catch (e) {}
       io.to(cleanCode).emit("opponent_left", { code: cleanCode, message: "Opponent disconnected." });
     } else {
-      // 60-second grace period for Private QR Rooms so brief mobile network drops don't kill the room
+      // 30-minute TTL for Private QR Rooms so mobile backgrounding (WhatsApp/Camera) never deletes the room
       if (!disconnectTimers.has(cleanCode)) {
         const timer = setTimeout(async () => {
           disconnectTimers.delete(cleanCode);
@@ -470,8 +502,8 @@ io.on("connection", (socket) => {
               await room.save();
             }
           } catch (e) {}
-          io.to(cleanCode).emit("opponent_left", { code: cleanCode, message: "Friend disconnected (timed out)." });
-        }, 60000);
+          io.to(cleanCode).emit("opponent_left", { code: cleanCode, message: "Private room expired after 30 minutes of inactivity." });
+        }, 1800000);
         disconnectTimers.set(cleanCode, timer);
       }
     }

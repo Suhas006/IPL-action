@@ -7,6 +7,8 @@ const RoomSchema = new mongoose.Schema(
     status: { type: String, enum: ["waiting", "active", "finished"], default: "waiting" },
     hostName: { type: String, default: "Player 1" },
     guestName: { type: String, default: "Friend" },
+    hostClientId: { type: String, default: "" },
+    guestClientId: { type: String, default: "" },
     matchYear: { type: String, default: "2025" },
     hostTeam: { type: String, default: "CSK" },
     guestTeam: { type: String, default: "" },
