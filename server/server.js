@@ -26,7 +26,7 @@ const corsOptions = {
     }
     return callback(new Error("Not allowed by CORS"));
   },
-  methods: ["GET", "POST"],
+  methods: ["GET", "POST", "DELETE", "OPTIONS"],
   credentials: true
 };
 

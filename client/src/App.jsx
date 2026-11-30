@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { loginUser } from "./api/client.js";
+import { deleteGuestData } from "./api/client.js";
+import LoginPage from "./components/LoginPage.jsx";
 import MatchArena from "./components/MatchArena.jsx";
 import PointsTable from "./components/PointsTable.jsx";
 import MockAuction from "./components/MockAuction.jsx";
@@ -23,24 +24,44 @@ export default function App() {
   const saved = (() => {
     try { return JSON.parse(localStorage.getItem("ipl_mern_session") || "{}"); } catch (e) { return {}; }
   })();
+  const [authUser, setAuthUser] = useState(saved.authUser && saved.authUser.userId ? saved.authUser : null);
   const [activeTab, setActiveTab] = useState(saved.activeTab || "auction");
   const [userTeam, setUserTeam] = useState(saved.userTeam || "CSK");
   const [mySquad, setMySquad] = useState(Array.isArray(saved.mySquad) ? saved.mySquad : []);
-  const [username, setUsername] = useState(saved.username || "Guest");
-  const [nameInput, setNameInput] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
+    if (!authUser) return;
     try {
-      localStorage.setItem("ipl_mern_session", JSON.stringify({ activeTab, userTeam, mySquad, username }));
+      localStorage.setItem("ipl_mern_session", JSON.stringify({ activeTab, userTeam, mySquad, authUser }));
     } catch (e) {}
-  }, [activeTab, userTeam, mySquad, username]);
+  }, [activeTab, userTeam, mySquad, authUser]);
 
-  async function handleSaveProfile() {
-    const clean = nameInput.trim();
-    if (!clean) return;
-    try { await loginUser(clean, userTeam); } catch (e) {}
-    setUsername(clean);
-    setNameInput("");
+  function handleLogin(userObj) {
+    setAuthUser(userObj);
+  }
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    try {
+      if (authUser?.isGuest && authUser?.userId) {
+        await deleteGuestData(authUser.userId).catch(() => {});
+      }
+    } finally {
+      try {
+        localStorage.removeItem("ipl_mern_session");
+        localStorage.removeItem("ipl_mern_xi");
+      } catch (e) {}
+      setMySquad([]);
+      setActiveTab("auction");
+      setUserTeam("CSK");
+      setAuthUser(null);
+      setLoggingOut(false);
+    }
+  }
+
+  if (!authUser) {
+    return <LoginPage onLogin={handleLogin} />;
   }
 
   return (
@@ -52,7 +73,8 @@ export default function App() {
             <div>
               <h1 className="text-2xl font-extrabold text-white">IPL Fan Hub (MERN)</h1>
               <p className="text-xs text-slate-400 mt-0.5">
-                Signed in as <strong className="text-emerald-400">{username}</strong> • Combined Career Flow or Separate Modules
+                Signed in as <strong className="text-emerald-400">{authUser.name}</strong>
+                {authUser.isGuest ? " (Guest)" : ""} • Combined Career Flow or Separate Modules
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -68,14 +90,12 @@ export default function App() {
               >
                 Separate Tabs
               </button>
-              <input
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Username (optional)"
-                className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white w-36"
-              />
-              <button onClick={handleSaveProfile} className="bg-indigo-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
-                Set Profile
+              <button
+                onClick={handleLogout}
+                disabled={loggingOut}
+                className="bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
+              >
+                {loggingOut ? "Logging out..." : "Logout"}
               </button>
             </div>
           </div>
@@ -102,11 +122,11 @@ export default function App() {
             onProceedToMatch={() => setActiveTab("match")}
           />
         )}
-        {activeTab === "match" && <MatchArena userId={username} userTeam={userTeam} mySquad={mySquad} />}
-        {activeTab === "table" && <PointsTable userId={username} userTeam={userTeam} onChangeTeam={setUserTeam} />}
+        {activeTab === "match" && <MatchArena userId={authUser.userId} userTeam={userTeam} mySquad={mySquad} />}
+        {activeTab === "table" && <PointsTable userId={authUser.userId} userTeam={userTeam} onChangeTeam={setUserTeam} />}
         {activeTab === "lineup" && <PlayingXI userTeam={userTeam} />}
         {activeTab === "quiz" && <GuessPlayer />}
-        {activeTab === "predict" && <Predictions username={username} />}
+        {activeTab === "predict" && <Predictions username={authUser.name} userId={authUser.userId} />}
         <AdBanner slotId={import.meta.env.VITE_AD_BOTTOM_SLOT} />
         <PolicyFooter />
       </div>

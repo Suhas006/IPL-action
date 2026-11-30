@@ -17,7 +17,6 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
   const [auctionSearch, setAuctionSearch] = useState("");
   const [teamFilter, setTeamFilter] = useState("ALL");
   const [allPlayers, setAllPlayers] = useState(PLAYERS);
-  const [importMsg, setImportMsg] = useState("");
 
   useEffect(() => {
     fetch(`${API_URL}/api/players?year=${auctionYear}`)
@@ -43,36 +42,6 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
       setRetainedIds(retainedIds.filter((x) => x !== id));
     } else if (retainedIds.length < maxRetentions) {
       setRetainedIds([...retainedIds, id]);
-    }
-  }
-
-  async function handleImportFile(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      const list = Array.isArray(parsed) ? parsed : (parsed.players || []);
-      if (list.length === 0) { setImportMsg("Empty player list."); return; }
-      const normalized = list.map((p, i) => ({
-        id: p.id || 1000 + i,
-        name: p.name,
-        country: p.country || "India",
-        role: p.role || "Batter",
-        style: p.style || "Right-hand Bat",
-        team: p.team || "RCB",
-        price: Number(p.price) || 2.0,
-        highlight: p.highlight || "Registered IPL Player"
-      }));
-      setAllPlayers(normalized);
-      await fetch(`${API_URL}/api/players/import`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ players: normalized })
-      }).catch(() => {});
-      setImportMsg(`Loaded ${normalized.length} players!`);
-    } catch (err) {
-      setImportMsg("Upload a valid JSON array of players.");
     }
   }
 
@@ -132,13 +101,6 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
         <div>
           <h2 className="text-lg font-bold text-white">Auction Setup &amp; Retentions</h2>
           <p className="text-xs text-slate-400">Choose the auction year, Mega vs Mini format, and players to retain before bidding.</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <label className="text-xs bg-slate-800 hover:bg-slate-700 text-indigo-300 px-3 py-1.5 rounded-lg cursor-pointer">
-              Import Full Auction JSON (359/574 players)
-              <input type="file" accept=".json" onChange={handleImportFile} className="hidden" />
-            </label>
-            {importMsg && <span className="text-xs text-emerald-400">{importMsg}</span>}
-          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

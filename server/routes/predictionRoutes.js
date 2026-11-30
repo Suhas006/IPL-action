@@ -11,6 +11,7 @@ router.get("/", async (_req, res) => {
 router.post("/", async (req, res) => {
   try {
     const {
+      userId = "",
       friend = "You",
       fixture = "CSK vs MI",
       winner,
@@ -19,7 +20,7 @@ router.post("/", async (req, res) => {
       mom = "MS Dhoni",
       margin = "15+ runs"
     } = req.body;
-    const item = await Prediction.create({ friend, fixture, winner, scorer, bowler, mom, margin });
+    const item = await Prediction.create({ userId, friend, fixture, winner, scorer, bowler, mom, margin });
     res.status(201).json(item);
   } catch (err) {
     res.status(400).json({ error: err.message });

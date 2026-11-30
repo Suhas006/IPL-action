@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { fetchPredictions, postPrediction } from "../api/client.js";
 import { PLAYERS, TEAMS } from "../data/players.js";
 
-export default function Predictions({ username = "Guest" }) {
+export default function Predictions({ username = "Guest", userId = "" }) {
   const [list, setList] = useState([]);
   const [teamA, setTeamA] = useState("CSK");
   const [teamB, setTeamB] = useState("MI");
@@ -18,6 +18,7 @@ export default function Predictions({ username = "Guest" }) {
 
   async function handleSubmit() {
     const saved = await postPrediction({
+      userId,
       friend: username || "Guest",
       fixture: `${teamA} vs ${teamB}`,
       winner,

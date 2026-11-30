@@ -15,6 +15,24 @@ export async function loginUser(username, favoriteTeam = "CSK") {
   return res.json();
 }
 
+export async function googleAuthLogin(payload) {
+  const res = await fetch(`${API_URL}/api/auth/google`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) throw new Error("Google authentication failed");
+  return res.json();
+}
+
+export async function deleteGuestData(userId) {
+  const res = await fetch(`${API_URL}/api/auth/guest/${encodeURIComponent(userId)}`, {
+    method: "DELETE"
+  });
+  if (!res.ok) throw new Error("Failed to delete guest data");
+  return res.json();
+}
+
 export async function createRoom(payload) {
   const res = await fetch(`${API_URL}/api/rooms`, {
     method: "POST",
