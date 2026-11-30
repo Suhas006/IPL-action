@@ -7,7 +7,7 @@ const POLICIES = {
   },
   privacy: {
     title: "Privacy Policy",
-    body: "We store only the optional username, season progress, and match predictions you submit. Third-party vendors, including Google, use cookies to serve ads based on a user's prior visits. Users may opt out of personalized advertising by visiting Google Ads Settings."
+    isPrivacy: true
   },
   terms: {
     title: "Terms & Disclaimer",
@@ -32,8 +32,23 @@ export default function PolicyFooter() {
         <div onClick={() => setOpenKey(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
             <h3 className="text-base font-bold text-white">{current.title}</h3>
-            <p className="text-xs text-slate-300 leading-relaxed">{current.body}</p>
-            <button onClick={() => setOpenKey(null)} className="bg-indigo-600 text-white text-xs font-semibold px-4 py-2 rounded-xl">
+            {current.isPrivacy ? (
+              <p className="text-xs text-slate-300 leading-relaxed">
+                We store only the optional username, season progress, and match predictions you submit. Third-party vendors, including Google, use cookies to serve ads based on a user&apos;s prior visits. Users may opt out of personalized advertising by visiting{" "}
+                <a
+                  href="https://adssettings.google.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-indigo-400 hover:text-indigo-300 underline"
+                >
+                  Google Ads Settings
+                </a>
+                .
+              </p>
+            ) : (
+              <p className="text-xs text-slate-300 leading-relaxed">{current.body}</p>
+            )}
+            <button onClick={() => setOpenKey(null)} className="bg-indigo-600 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">
               Close
             </button>
           </div>

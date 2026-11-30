@@ -53,48 +53,95 @@ function getFranchisePool(team) {
   return Array.from(byName.values());
 }
 
-export default function PlayingXI({ userTeam, mySquad = [] }) {
+export default function PlayingXI({
+  userTeam,
+  mySquad = [],
+  careerMode = false,
+  nextMatchLabel = "",
+  initialXI = [],
+  initialImpact = null,
+  initialCaptainId = "",
+  initialViceCaptainId = "",
+  onConfirmXI
+}) {
   const savedXi = (() => {
     try { return JSON.parse(localStorage.getItem("ipl_mern_xi") || "{}"); } catch (e) { return {}; }
   })();
 
   const hasAuctionSquad = Array.isArray(mySquad) && mySquad.length > 0;
-  const [team, setTeam] = useState(savedXi.activeTeam || userTeam);
+  const [team, setTeam] = useState(careerMode ? userTeam : (savedXi.activeTeam || userTeam));
   const [byTeam, setByTeam] = useState(() => (savedXi.byTeam && typeof savedXi.byTeam === "object" ? savedXi.byTeam : {}));
-  const [statusMsg, setStatusMsg] = useState("");
+  const [impactId, setImpactId] = useState(() => initialImpact?.id || "");
+  const [statusMsg, setStatusMsg] = useState(null); // { type: "error" | "success", text: string }
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    if (team === "AUCTION" && !hasAuctionSquad) {
-      setTeam(userTeam);
-    }
-  }, [team, hasAuctionSquad, userTeam]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("ipl_mern_xi", JSON.stringify({ activeTeam: team, byTeam }));
-    } catch (e) {}
-  }, [team, byTeam]);
-
+  // Career mode local XI state seeded from saved career progress
   const visiblePlayers = useMemo(() => {
+    if (careerMode) {
+      const source = hasAuctionSquad ? mySquad : getFranchisePool(userTeam);
+      return source.map((p, idx) => ({
+        ...p,
+        id: String(p.id || `car-${idx}-${p.name}`)
+      }));
+    }
     if (team === "AUCTION" && hasAuctionSquad) {
       return mySquad.map((p, idx) => ({
         ...p,
-        id: p.id || `auc-${idx}-${p.name}`
+        id: String(p.id || `auc-${idx}-${p.name}`)
       }));
     }
-    return getFranchisePool(team);
-  }, [team, hasAuctionSquad, mySquad]);
+    return getFranchisePool(team).map((p) => ({ ...p, id: String(p.id) }));
+  }, [careerMode, team, hasAuctionSquad, mySquad, userTeam]);
 
-  const teamState = byTeam[team] || { lineupIds: [], captainId: null, viceCaptainId: null };
-  const validIds = new Set(visiblePlayers.map((p) => p.id));
-  const lineupIds = (teamState.lineupIds || []).filter((id) => validIds.has(id));
-  const captainId = validIds.has(teamState.captainId) ? teamState.captainId : null;
-  const viceCaptainId = validIds.has(teamState.viceCaptainId) ? teamState.viceCaptainId : null;
+  const [careerLineupIds, setCareerLineupIds] = useState(() => {
+    if (Array.isArray(initialXI) && initialXI.length > 0) {
+      return initialXI.map((p) => String(p.id));
+    }
+    return [];
+  });
+  const [careerCapId, setCareerCapId] = useState(String(initialCaptainId || ""));
+  const [careerVcId, setCareerVcId] = useState(String(initialViceCaptainId || ""));
+
+  useEffect(() => {
+    if (careerMode && careerLineupIds.length === 0 && visiblePlayers.length >= 11) {
+      // Pre-fill nothing or keep user selection? Keep empty if fresh, or restore if initialXI existed
+      if (Array.isArray(initialXI) && initialXI.length > 0) {
+        setCareerLineupIds(initialXI.map((p) => String(p.id)));
+      }
+    }
+  }, [careerMode, initialXI, visiblePlayers.length, careerLineupIds.length]);
+
+  useEffect(() => {
+    if (!careerMode && team === "AUCTION" && !hasAuctionSquad) {
+      setTeam(userTeam);
+    }
+  }, [careerMode, team, hasAuctionSquad, userTeam]);
+
+  useEffect(() => {
+    if (careerMode) return;
+    try {
+      localStorage.setItem("ipl_mern_xi", JSON.stringify({ activeTeam: team, byTeam }));
+    } catch (e) {}
+  }, [careerMode, team, byTeam]);
+
+  const validIds = new Set(visiblePlayers.map((p) => String(p.id)));
+  const rawTeamState = byTeam[team] || { lineupIds: [], captainId: null, viceCaptainId: null };
+
+  const lineupIds = (careerMode ? careerLineupIds : (rawTeamState.lineupIds || []).map(String)).filter((id) =>
+    validIds.has(id)
+  );
+  const captainId = careerMode
+    ? (validIds.has(careerCapId) ? careerCapId : "")
+    : (validIds.has(String(rawTeamState.captainId)) ? String(rawTeamState.captainId) : "");
+  const viceCaptainId = careerMode
+    ? (validIds.has(careerVcId) ? careerVcId : "")
+    : (validIds.has(String(rawTeamState.viceCaptainId)) ? String(rawTeamState.viceCaptainId) : "");
 
   const selectedPlayers = lineupIds
-    .map((id) => visiblePlayers.find((p) => p.id === id))
+    .map((id) => visiblePlayers.find((p) => String(p.id) === id))
     .filter(Boolean);
+  const benchPlayers = visiblePlayers.filter((p) => !lineupIds.includes(String(p.id)));
+  const selectedImpact = benchPlayers.find((p) => String(p.id) === String(impactId)) || benchPlayers[0] || null;
   const overseasCount = selectedPlayers.filter((p) => p.country !== "India").length;
 
   function updateCurrentTeam(updater) {
@@ -105,54 +152,107 @@ export default function PlayingXI({ userTeam, mySquad = [] }) {
   }
 
   function togglePlayer(p) {
-    setStatusMsg("");
-    if (lineupIds.includes(p.id)) {
-      updateCurrentTeam((curr) => ({
-        lineupIds: (curr.lineupIds || []).filter((x) => x !== p.id),
-        captainId: curr.captainId === p.id ? null : curr.captainId,
-        viceCaptainId: curr.viceCaptainId === p.id ? null : curr.viceCaptainId
-      }));
+    const pid = String(p.id);
+    setStatusMsg(null);
+    if (lineupIds.includes(pid)) {
+      if (careerMode) {
+        setCareerLineupIds((prev) => prev.filter((x) => x !== pid));
+        if (careerCapId === pid) setCareerCapId("");
+        if (careerVcId === pid) setCareerVcId("");
+      } else {
+        updateCurrentTeam((curr) => ({
+          lineupIds: (curr.lineupIds || []).map(String).filter((x) => x !== pid),
+          captainId: String(curr.captainId) === pid ? null : curr.captainId,
+          viceCaptainId: String(curr.viceCaptainId) === pid ? null : curr.viceCaptainId
+        }));
+      }
     } else if (lineupIds.length >= 11) {
-      setStatusMsg("Playing XI is already full (11/11).");
+      setStatusMsg({ type: "error", text: "Playing XI is already full (11/11)." });
     } else if (p.country !== "India" && overseasCount >= 4) {
-      setStatusMsg("Maximum 4 overseas players allowed in Playing XI.");
+      setStatusMsg({ type: "error", text: "Maximum 4 overseas players allowed in Playing XI." });
     } else {
-      updateCurrentTeam((curr) => {
-        const nextIds = [...(curr.lineupIds || []).filter((id) => validIds.has(id)), p.id];
-        const nextCap = curr.captainId && validIds.has(curr.captainId) ? curr.captainId : p.id;
-        const nextVc =
-          curr.viceCaptainId && validIds.has(curr.viceCaptainId)
-            ? curr.viceCaptainId
-            : nextCap !== p.id
-              ? p.id
-              : null;
-        return { lineupIds: nextIds, captainId: nextCap, viceCaptainId: nextVc };
-      });
+      if (String(impactId) === pid) setImpactId("");
+      if (careerMode) {
+        setCareerLineupIds((prev) => [...prev.filter((id) => validIds.has(id)), pid]);
+        if (!careerCapId) setCareerCapId(pid);
+        else if (!careerVcId && careerCapId !== pid) setCareerVcId(pid);
+      } else {
+        updateCurrentTeam((curr) => {
+          const nextIds = [...(curr.lineupIds || []).map(String).filter((id) => validIds.has(id)), pid];
+          const nextCap = curr.captainId && validIds.has(String(curr.captainId)) ? String(curr.captainId) : pid;
+          const nextVc =
+            curr.viceCaptainId && validIds.has(String(curr.viceCaptainId))
+              ? String(curr.viceCaptainId)
+              : nextCap !== pid
+                ? pid
+                : null;
+          return { lineupIds: nextIds, captainId: nextCap, viceCaptainId: nextVc };
+        });
+      }
+    }
+  }
+
+  function autoSelectBestXI() {
+    setStatusMsg(null);
+    const chosen = [];
+    let overseas = 0;
+    for (const p of visiblePlayers) {
+      if (chosen.length >= 11) break;
+      if (p.country !== "India" && overseas >= 4) continue;
+      chosen.push(p);
+      if (p.country !== "India") overseas += 1;
+    }
+    const ids = chosen.map((p) => String(p.id));
+    const cap = ids[0] || "";
+    const vc = ids[1] || "";
+    if (careerMode) {
+      setCareerLineupIds(ids);
+      setCareerCapId(cap);
+      setCareerVcId(vc);
+    } else {
+      updateCurrentTeam(() => ({ lineupIds: ids, captainId: cap, viceCaptainId: vc }));
     }
   }
 
   function assignCaptain(id) {
-    updateCurrentTeam((curr) => ({
-      ...curr,
-      captainId: id,
-      viceCaptainId: curr.viceCaptainId === id ? null : curr.viceCaptainId
-    }));
+    const pid = String(id);
+    if (careerMode) {
+      setCareerCapId(pid);
+      if (careerVcId === pid) setCareerVcId("");
+    } else {
+      updateCurrentTeam((curr) => ({
+        ...curr,
+        captainId: pid,
+        viceCaptainId: String(curr.viceCaptainId) === pid ? null : curr.viceCaptainId
+      }));
+    }
   }
 
   function assignViceCaptain(id) {
-    updateCurrentTeam((curr) => ({
-      ...curr,
-      viceCaptainId: id,
-      captainId: curr.captainId === id ? null : curr.captainId
-    }));
+    const pid = String(id);
+    if (careerMode) {
+      setCareerVcId(pid);
+      if (careerCapId === pid) setCareerCapId("");
+    } else {
+      updateCurrentTeam((curr) => ({
+        ...curr,
+        viceCaptainId: pid,
+        captainId: String(curr.captainId) === pid ? null : curr.captainId
+      }));
+    }
   }
 
-  const displayTitle = team === "AUCTION" ? "My Auction Squad" : team;
+  const displayTitle = careerMode ? userTeam : team === "AUCTION" ? "My Auction Squad" : team;
 
   async function copyForWhatsApp() {
-    if (selectedPlayers.length === 0) return;
+    if (selectedPlayers.length < 11) {
+      setStatusMsg({ type: "error", text: `Select all 11 players first (${selectedPlayers.length}/11).` });
+      return;
+    }
+    setStatusMsg(null);
     const lines = selectedPlayers.map((p, idx) => {
-      const tag = captainId === p.id ? " (C)" : viceCaptainId === p.id ? " (VC)" : "";
+      const pid = String(p.id);
+      const tag = captainId === pid ? " (C)" : viceCaptainId === pid ? " (VC)" : "";
       return `${idx + 1}. ${p.name} [${roleBadge(p.role)}]${tag}`;
     });
     const text = `${displayTitle} Playing XI (Overseas ${overseasCount}/4):\n` + lines.join("\n");
@@ -164,7 +264,10 @@ export default function PlayingXI({ userTeam, mySquad = [] }) {
   }
 
   function downloadPoster() {
-    if (selectedPlayers.length === 0) return;
+    if (selectedPlayers.length < 11) {
+      setStatusMsg({ type: "error", text: `Select all 11 players first (${selectedPlayers.length}/11).` });
+      return;
+    }
     const canvas = document.createElement("canvas");
     canvas.width = 720; canvas.height = 960;
     const ctx = canvas.getContext("2d");
@@ -172,7 +275,8 @@ export default function PlayingXI({ userTeam, mySquad = [] }) {
     ctx.fillStyle = "#facc15"; ctx.font = "bold 36px sans-serif";
     ctx.fillText(`${displayTitle} PLAYING XI`, 48, 84);
     selectedPlayers.forEach((p, idx) => {
-      const tag = captainId === p.id ? " (C)" : viceCaptainId === p.id ? " (VC)" : "";
+      const pid = String(p.id);
+      const tag = captainId === pid ? " (C)" : viceCaptainId === pid ? " (VC)" : "";
       ctx.fillStyle = "#ffffff"; ctx.font = "22px sans-serif";
       ctx.fillText(`${idx + 1}. ${p.name} [${roleBadge(p.role)}]${tag}`, 48, 150 + idx * 58);
     });
@@ -180,21 +284,45 @@ export default function PlayingXI({ userTeam, mySquad = [] }) {
     link.href = canvas.toDataURL("image/png");
     link.download = `${displayTitle.toLowerCase().replace(/\s+/g, "-")}-playing-xi.png`;
     link.click();
+    setStatusMsg({ type: "success", text: "Poster downloaded!" });
+    setTimeout(() => setStatusMsg(null), 2500);
+  }
+
+  function handleConfirmCareerXI() {
+    if (selectedPlayers.length < 11) {
+      setStatusMsg({ type: "error", text: `Select all 11 players first (${selectedPlayers.length}/11).` });
+      return;
+    }
+    if (onConfirmXI) {
+      onConfirmXI(selectedPlayers, selectedImpact, captainId, viceCaptainId);
+    }
   }
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-bold text-white">{displayTitle} Playing XI ({lineupIds.length}/11)</h2>
+          <div>
+            {careerMode && nextMatchLabel && (
+              <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-400">{nextMatchLabel}</div>
+            )}
+            <h2 className="text-base font-bold text-white">{displayTitle} Playing XI ({lineupIds.length}/11)</h2>
+          </div>
           <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${overseasCount >= 4 ? "bg-amber-950/60 border-amber-500/50 text-amber-300" : "bg-slate-950 border-slate-700 text-slate-300"}`}>
             Overseas: {overseasCount}/4
           </span>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
-          {hasAuctionSquad && (
+          <button
+            onClick={autoSelectBestXI}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-indigo-300 cursor-pointer"
+          >
+            Auto-Pick 11
+          </button>
+          {!careerMode && hasAuctionSquad && (
             <button
-              onClick={() => { setStatusMsg(""); setTeam(team === "AUCTION" ? userTeam : "AUCTION"); }}
+              onClick={() => { setStatusMsg(null); setTeam(team === "AUCTION" ? userTeam : "AUCTION"); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
                 team === "AUCTION"
                   ? "bg-emerald-600 border-emerald-500 text-white"
@@ -204,19 +332,27 @@ export default function PlayingXI({ userTeam, mySquad = [] }) {
               My Auction Squad ({mySquad.length})
             </button>
           )}
-          <select
-            value={team === "AUCTION" ? userTeam : team}
-            onChange={(e) => { setStatusMsg(""); setTeam(e.target.value); }}
-            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs"
-          >
-            {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
+          {!careerMode && (
+            <select
+              value={team === "AUCTION" ? userTeam : team}
+              onChange={(e) => { setStatusMsg(null); setTeam(e.target.value); }}
+              className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs"
+            >
+              {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          )}
         </div>
       </div>
 
       {statusMsg && (
-        <div className="text-xs font-semibold text-amber-300 bg-amber-950/40 border border-amber-500/40 rounded-lg px-3 py-2">
-          {statusMsg}
+        <div
+          className={`text-xs font-semibold rounded-lg px-3 py-2 border ${
+            statusMsg.type === "success"
+              ? "text-emerald-300 bg-emerald-950/50 border-emerald-500/40"
+              : "text-amber-300 bg-amber-950/40 border-amber-500/40"
+          }`}
+        >
+          {statusMsg.text}
         </div>
       )}
 
@@ -226,32 +362,60 @@ export default function PlayingXI({ userTeam, mySquad = [] }) {
             Selected {displayTitle} XI — Assign Captain (C) &amp; Vice-Captain (VC)
           </div>
           <div className="flex flex-wrap gap-2">
-            {selectedPlayers.map((p, idx) => (
-              <div key={p.id} className="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs">
-                <span className="text-slate-400">{idx + 1}.</span>
-                <span className="font-semibold text-white">{p.name}</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-indigo-300 font-bold">{roleBadge(p.role)}</span>
+            {selectedPlayers.map((p, idx) => {
+              const pid = String(p.id);
+              return (
+                <div key={pid} className="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs">
+                  <span className="text-slate-400">{idx + 1}.</span>
+                  <span className="font-semibold text-white">{p.name}</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-indigo-300 font-bold">{roleBadge(p.role)}</span>
+                  <button
+                    onClick={() => assignCaptain(pid)}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${captainId === pid ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-400 hover:text-white"}`}
+                  >
+                    C
+                  </button>
+                  <button
+                    onClick={() => assignViceCaptain(pid)}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${viceCaptainId === pid ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-400 hover:text-white"}`}
+                  >
+                    VC
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {careerMode && benchPlayers.length > 0 && (
+        <div className="bg-slate-950 border border-indigo-500/30 rounded-xl p-3 space-y-2">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
+            Select 1 Impact Player (From Bench)
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {benchPlayers.map((p) => {
+              const isImp = selectedImpact && String(selectedImpact.id) === String(p.id);
+              return (
                 <button
-                  onClick={() => assignCaptain(p.id)}
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${captainId === p.id ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-400 hover:text-white"}`}
+                  key={`imp-${p.id}`}
+                  onClick={() => setImpactId(String(p.id))}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                    isImp ? "bg-amber-500 text-slate-950" : "bg-slate-900 border border-slate-700 text-slate-300"
+                  }`}
                 >
-                  C
+                  <span>{p.name}</span>
+                  <span className="text-[10px] font-bold opacity-80">{roleBadge(p.role)}</span>
                 </button>
-                <button
-                  onClick={() => assignViceCaptain(p.id)}
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${viceCaptainId === p.id ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-400 hover:text-white"}`}
-                >
-                  VC
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
 
       <div className="flex flex-wrap gap-2">
         {visiblePlayers.map((p) => {
-          const isSelected = lineupIds.includes(p.id);
+          const isSelected = lineupIds.includes(String(p.id));
           return (
             <button
               key={p.id}
@@ -273,10 +437,18 @@ export default function PlayingXI({ userTeam, mySquad = [] }) {
       </div>
 
       <div className="flex flex-wrap gap-2">
+        {careerMode && onConfirmXI && (
+          <button
+            onClick={handleConfirmCareerXI}
+            className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-5 py-2.5 rounded-xl cursor-pointer"
+          >
+            Start Match with This XI →
+          </button>
+        )}
         <button onClick={copyForWhatsApp} className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">
           {copied ? "Copied!" : "Copy Lineup for WhatsApp"}
         </button>
-        <button onClick={downloadPoster} className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">
+        <button onClick={downloadPoster} className="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">
           Download PNG Poster
         </button>
       </div>

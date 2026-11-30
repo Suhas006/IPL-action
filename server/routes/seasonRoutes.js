@@ -13,7 +13,7 @@ function build14MatchSchedule(userTeam) {
   return schedule;
 }
 
-function buildFreshSeason(userId, userTeam = "CSK", trophies = 0) {
+function buildFreshSeason(userId, userTeam = "CSK", trophies = 0, currentStep = "team_select") {
   const standings = {};
   TEAMS.forEach((t) => {
     standings[t] = { team: t, played: 0, won: 0, lost: 0, pts: 0, nrr: 0 };
@@ -21,6 +21,12 @@ function buildFreshSeason(userId, userTeam = "CSK", trophies = 0) {
   return {
     userId,
     userTeam,
+    currentStep,
+    draftedSquad: [],
+    playingXI: [],
+    impactPlayer: null,
+    captainId: "",
+    viceCaptainId: "",
     trophies,
     seasonRound: 0, // 0..13 = 14 league matches, 14 = Q1/Elim, 15 = Q2, 16 = Final, 17 = Done
     leagueOpponents: build14MatchSchedule(userTeam),
@@ -45,15 +51,54 @@ router.get("/:userId", async (req, res) => {
 
 router.post("/start", async (req, res) => {
   try {
-    const { userId = "default", userTeam = "CSK" } = req.body;
+    const { userId = "default", userTeam = "CSK", currentStep = "team_select" } = req.body;
     const existing = await Season.findOne({ userId });
     const trophies = existing ? existing.trophies : 0;
     const updated = await Season.findOneAndUpdate(
       { userId },
-      buildFreshSeason(userId, userTeam, trophies),
+      buildFreshSeason(userId, userTeam, trophies, currentStep),
       { upsert: true, new: true }
     );
     res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post("/progress", async (req, res) => {
+  try {
+    const {
+      userId = "default",
+      userTeam,
+      currentStep,
+      draftedSquad,
+      playingXI,
+      impactPlayer,
+      captainId,
+      viceCaptainId
+    } = req.body;
+    let season = await Season.findOne({ userId });
+    if (!season) {
+      season = await Season.create(buildFreshSeason(userId, userTeam || "CSK", 0, currentStep || "team_select"));
+    }
+    if (userTeam) season.userTeam = userTeam;
+    if (currentStep) season.currentStep = currentStep;
+    if (Array.isArray(draftedSquad)) {
+      season.draftedSquad = draftedSquad;
+      season.markModified("draftedSquad");
+    }
+    if (Array.isArray(playingXI)) {
+      season.playingXI = playingXI;
+      season.markModified("playingXI");
+    }
+    if (impactPlayer !== undefined) {
+      season.impactPlayer = impactPlayer;
+      season.markModified("impactPlayer");
+    }
+    if (captainId !== undefined) season.captainId = String(captainId || "");
+    if (viceCaptainId !== undefined) season.viceCaptainId = String(viceCaptainId || "");
+    await season.save();
+    res.json(season);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -156,6 +201,9 @@ router.post("/result", async (req, res) => {
       season.seasonRound = 17;
     }
 
+    if (season.seasonRound === 17) {
+      season.currentStep = "champion";
+    }
     season.markModified("standings");
     season.markModified("playoffSemi");
     await season.save();
@@ -220,6 +268,9 @@ router.post("/simulate-league", async (req, res) => {
       }
     }
 
+    if (season.seasonRound === 17) {
+      season.currentStep = "champion";
+    }
     season.markModified("standings");
     season.markModified("playoffSemi");
     await season.save();

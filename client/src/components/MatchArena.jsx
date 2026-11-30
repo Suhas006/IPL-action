@@ -137,8 +137,21 @@ function getNextMatchInfo(season, userTeam) {
   return null;
 }
 
-export default function MatchArena({ userId = "Guest", userTeam = "CSK", onChangeTeam, mySquad = [], onOpenTable }) {
+export default function MatchArena({
+  userId = "Guest",
+  userTeam = "CSK",
+  onChangeTeam,
+  mySquad = [],
+  careerMode = false,
+  careerXI = [],
+  impactPlayer = null,
+  onNextMatch,
+  onCareerNewSeason,
+  onOpenTable
+}) {
   const [mode, setMode] = useState("solo"); // "solo" | "private" | "online"
+  const activeUserSquad = careerMode && Array.isArray(careerXI) && careerXI.length >= 2 ? careerXI : mySquad;
+  const [impactUsed, setImpactUsed] = useState(false);
 
   // Private QR Room State (strictly isolated from Online All)
   const [privateCode, setPrivateCode] = useState("");
@@ -198,13 +211,19 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", onChang
   const [firstInningsBatters, setFirstInningsBatters] = useState([]);
   const [firstInningsBowlers, setFirstInningsBowlers] = useState([]);
 
-  const mySquadNames = mySquad.map((p) => p.name);
+  const mySquadNames = activeUserSquad.map((p) => p.name);
   const isUserBatting = (innings === 1 && userBatsFirst) || (innings === 2 && !userBatsFirst);
   const battingTeam = isUserBatting ? userTeam : soloOpponent;
   const bowlingTeam = isUserBatting ? soloOpponent : userTeam;
   const activeBowlersList = isUserBatting
     ? getTeamBowlers(bowlingTeam, [...batters.map((b) => b.name), ...mySquadNames])
-    : getTeamBowlers(bowlingTeam, batters.map((b) => b.name), mySquad);
+    : getTeamBowlers(
+        bowlingTeam,
+        batters.map((b) => b.name),
+        impactUsed && impactPlayer && !activeUserSquad.some((p) => p.name === impactPlayer.name)
+          ? [...activeUserSquad, impactPlayer]
+          : activeUserSquad
+      );
 
   const [activeBowlerId, setActiveBowlerId] = useState(() => activeBowlersList[0]?.id || BOWLERS[0].id);
 
@@ -593,6 +612,10 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", onChang
   }
 
   async function handleStartNewSeason() {
+    if (careerMode && onCareerNewSeason) {
+      onCareerNewSeason();
+      return;
+    }
     try {
       const fresh = await startNewSeason(userTeam, userId);
       if (fresh && fresh.standings) {
@@ -603,6 +626,19 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", onChang
       }
     } catch (e) {}
     resetSolo(initialOpponent);
+  }
+
+  function handleUseImpactPlayer() {
+    if (!impactPlayer || impactUsed || soloOver) return;
+    setImpactUsed(true);
+    if (isUserBatting && nextIdx < batters.length) {
+      setBatters((prev) => {
+        const copy = [...prev];
+        copy[copy.length - 1] = withBatterForm(impactPlayer);
+        return copy;
+      });
+    }
+    setSoloComment(`Impact Player activated: ${impactPlayer.name} enters the match for ${userTeam}!`);
   }
 
   async function handleTeamSelect(newTeam) {
@@ -883,14 +919,20 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", onChang
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => setMode("solo")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "solo" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>1. Solo (vs AI)</button>
-          <button onClick={() => setMode("private")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "private" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>2. Private Room (Code &amp; QR)</button>
-          <button onClick={() => setMode("online")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "online" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>3. Online All</button>
-        </div>
+        {careerMode ? (
+          <div className="text-xs font-bold uppercase tracking-wider text-indigo-300">
+            Career Match • {nextMatchInfo ? nextMatchInfo.label : `${userTeam} vs ${soloOpponent}`}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => setMode("solo")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "solo" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>1. Solo (vs AI)</button>
+            <button onClick={() => setMode("private")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "private" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>2. Private Room (Code &amp; QR)</button>
+            <button onClick={() => setMode("online")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "online" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>3. Online All</button>
+          </div>
+        )}
 
         <div className="flex items-center gap-2">
-          {teamLocked ? (
+          {careerMode || teamLocked ? (
             <span className="text-xs font-bold bg-slate-950 border border-emerald-500/40 text-emerald-300 px-3 py-1.5 rounded-lg">
               Your Team: {userTeam} 🔒
             </span>
@@ -1048,7 +1090,10 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", onChang
               <div className="flex flex-wrap gap-2 pt-1">
                 {nextMatchInfo && !seasonChampion && (
                   <button
-                    onClick={() => resetSolo(nextMatchInfo.opponent)}
+                    onClick={() => {
+                      if (careerMode && onNextMatch) onNextMatch(season);
+                      else resetSolo(nextMatchInfo.opponent);
+                    }}
                     className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer"
                   >
                     Next Match →
@@ -1182,6 +1227,15 @@ export default function MatchArena({ userId = "Guest", userTeam = "CSK", onChang
               >
                 {fastMode ? "Fast Mode (1s): ON" : "Fast Mode (1s): OFF (5s)"}
               </button>
+              {impactPlayer && !impactUsed && (
+                <button
+                  type="button"
+                  onClick={handleUseImpactPlayer}
+                  className="px-3 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer"
+                >
+                  Use Impact Player: {impactPlayer.name}
+                </button>
+              )}
               {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Next ball in {cooldownSec}s...</span>}
             </div>
           )}

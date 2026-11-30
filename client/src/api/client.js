@@ -62,11 +62,20 @@ export async function fetchSeason(userId = "default") {
   return res.json();
 }
 
-export async function startNewSeason(userTeam, userId = "default") {
+export async function startNewSeason(userTeam, userId = "default", currentStep = "team_select") {
   const res = await fetch(`${API_URL}/api/season/start`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId, userTeam })
+    body: JSON.stringify({ userId, userTeam, currentStep })
+  });
+  return res.json();
+}
+
+export async function saveCareerProgress(payload) {
+  const res = await fetch(`${API_URL}/api/season/progress`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
   });
   return res.json();
 }

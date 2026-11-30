@@ -100,13 +100,18 @@ io.on("connection", (socket) => {
       if (!cleanCode) return;
 
       const room = await Room.findOne({ code: cleanCode });
-      if (!room) {
-        socket.emit("room_error", { message: "Room not found." });
+      if (!room || room.status === "finished") {
+        socket.emit("room_error", { message: "Room not found or already full" });
+        return;
+      }
+
+      const existingMeta = socketMeta.get(socket.id);
+      if ((!existingMeta || existingMeta.code !== cleanCode) && room.status === "active" && !room.isPublic) {
+        socket.emit("room_error", { message: "Room not found or already full" });
         return;
       }
 
       socket.join(cleanCode);
-      const existingMeta = socketMeta.get(socket.id);
       if (!existingMeta || existingMeta.code !== cleanCode) {
         const isHostJoiningOwn = room.status === "waiting" && existingMeta?.code === cleanCode;
         if (!isHostJoiningOwn && room.status === "waiting" && !room.isPublic) {

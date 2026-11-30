@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { deleteGuestData } from "./api/client.js";
+import { deleteGuestData, fetchSeason, saveCareerProgress, startNewSeason } from "./api/client.js";
+import { TEAMS } from "./data/players.js";
 import LoginPage from "./components/LoginPage.jsx";
 import MatchArena from "./components/MatchArena.jsx";
 import PointsTable from "./components/PointsTable.jsx";
@@ -10,34 +11,98 @@ import Predictions from "./components/Predictions.jsx";
 import AdBanner from "./components/AdBanner.jsx";
 import PolicyFooter from "./components/PolicyFooter.jsx";
 
-const TABS = [
-  { id: "auction", label: "1. Mock Auction" },
-  { id: "match", label: "2. Play Match" },
-  { id: "table", label: "3. Points Table & Playoffs" },
-  { id: "lineup", label: "Playing XI" },
+const TOP_MODES = [
+  { id: "career", label: "Career Season" },
+  { id: "quick", label: "Quick Match" },
   { id: "quiz", label: "Guess Player" },
   { id: "predict", label: "Predictions" }
 ];
 
+const STEP_LABELS = {
+  team_select: "Step 1: Select Team",
+  retentions: "Step 2: Retentions",
+  auction: "Step 3: Mock Auction",
+  playing_xi: "Step 4: Playing XI & Impact Player",
+  match: "Step 5: Play Match",
+  champion: "Season Complete"
+};
+
 export default function App() {
-  const [flowMode, setFlowMode] = useState("combined"); // "combined" (Auction -> Match) | "separate"
   const saved = (() => {
     try { return JSON.parse(localStorage.getItem("ipl_mern_session") || "{}"); } catch (e) { return {}; }
   })();
+
   const [authUser, setAuthUser] = useState(saved.authUser && saved.authUser.userId ? saved.authUser : null);
-  const [activeTab, setActiveTab] = useState(saved.activeTab || "auction");
+  const [appMode, setAppMode] = useState(saved.appMode || "career");
+  const [careerSubTab, setCareerSubTab] = useState("step"); // "step" | "table"
+  const [careerStep, setCareerStep] = useState(saved.careerStep || "team_select");
   const [userTeam, setUserTeam] = useState(saved.userTeam || "CSK");
   const [mySquad, setMySquad] = useState(Array.isArray(saved.mySquad) ? saved.mySquad : []);
+  const [careerXI, setCareerXI] = useState(Array.isArray(saved.careerXI) ? saved.careerXI : []);
+  const [impactPlayer, setImpactPlayer] = useState(saved.impactPlayer || null);
+  const [captainId, setCaptainId] = useState(saved.captainId || "");
+  const [viceCaptainId, setViceCaptainId] = useState(saved.viceCaptainId || "");
+  const [seasonMeta, setSeasonMeta] = useState(null);
+  const [loadingResume, setLoadingResume] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     if (!authUser) return;
     try {
-      localStorage.setItem("ipl_mern_session", JSON.stringify({ activeTab, userTeam, mySquad, authUser }));
+      localStorage.setItem(
+        "ipl_mern_session",
+        JSON.stringify({
+          appMode,
+          careerStep,
+          userTeam,
+          mySquad,
+          careerXI,
+          impactPlayer,
+          captainId,
+          viceCaptainId,
+          authUser
+        })
+      );
     } catch (e) {}
-  }, [activeTab, userTeam, mySquad, authUser]);
+  }, [appMode, careerStep, userTeam, mySquad, careerXI, impactPlayer, captainId, viceCaptainId, authUser]);
+
+  // Save & Resume for Google Users
+  useEffect(() => {
+    if (!authUser || authUser.isGuest) return;
+    let cancelled = false;
+    setLoadingResume(true);
+    fetchSeason(authUser.userId)
+      .then((s) => {
+        if (cancelled || !s) return;
+        setSeasonMeta(s);
+        if (s.currentStep && s.currentStep !== "team_select" && (s.seasonRound || 0) < 17) {
+          setUserTeam(s.userTeam || "CSK");
+          setCareerStep(s.currentStep);
+          if (Array.isArray(s.draftedSquad) && s.draftedSquad.length > 0) setMySquad(s.draftedSquad);
+          if (Array.isArray(s.playingXI) && s.playingXI.length > 0) setCareerXI(s.playingXI);
+          if (s.impactPlayer) setImpactPlayer(s.impactPlayer);
+          if (s.captainId) setCaptainId(s.captainId);
+          if (s.viceCaptainId) setViceCaptainId(s.viceCaptainId);
+        } else {
+          setCareerStep("team_select");
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingResume(false);
+      });
+    return () => { cancelled = true; };
+  }, [authUser?.userId, authUser?.isGuest]);
 
   function handleLogin(userObj) {
+    setCareerStep("team_select");
+    setMySquad([]);
+    setCareerXI([]);
+    setImpactPlayer(null);
+    setCaptainId("");
+    setViceCaptainId("");
+    setAppMode("career");
+    setCareerSubTab("step");
     setAuthUser(userObj);
   }
 
@@ -52,89 +117,270 @@ export default function App() {
         localStorage.removeItem("ipl_mern_session");
         localStorage.removeItem("ipl_mern_xi");
       } catch (e) {}
+      setAppMode("career");
+      setCareerSubTab("step");
+      setCareerStep("team_select");
       setMySquad([]);
-      setActiveTab("auction");
+      setCareerXI([]);
+      setImpactPlayer(null);
+      setCaptainId("");
+      setViceCaptainId("");
+      setSeasonMeta(null);
       setUserTeam("CSK");
       setAuthUser(null);
       setLoggingOut(false);
     }
   }
 
+  async function handleSelectCareerTeam(team) {
+    setUserTeam(team);
+    setMySquad([]);
+    setCareerXI([]);
+    setImpactPlayer(null);
+    setCaptainId("");
+    setViceCaptainId("");
+    setCareerStep("retentions");
+    setCareerSubTab("step");
+    try {
+      const s = await startNewSeason(team, authUser.userId, "retentions");
+      if (s) setSeasonMeta(s);
+    } catch (e) {}
+  }
+
+  async function handleEnterAuction(retainedPlayers) {
+    setCareerStep("auction");
+    try {
+      await saveCareerProgress({
+        userId: authUser.userId,
+        userTeam,
+        currentStep: "auction",
+        draftedSquad: retainedPlayers || mySquad
+      });
+    } catch (e) {}
+  }
+
+  async function handleProceedToPlayingXI() {
+    setCareerStep("playing_xi");
+    try {
+      await saveCareerProgress({
+        userId: authUser.userId,
+        userTeam,
+        currentStep: "playing_xi",
+        draftedSquad: mySquad
+      });
+    } catch (e) {}
+  }
+
+  async function handleConfirmXI(xi, impact, capId, vcId) {
+    setCareerXI(xi);
+    setImpactPlayer(impact || null);
+    setCaptainId(capId || "");
+    setViceCaptainId(vcId || "");
+    setCareerStep("match");
+    try {
+      await saveCareerProgress({
+        userId: authUser.userId,
+        userTeam,
+        currentStep: "match",
+        playingXI: xi,
+        impactPlayer: impact || null,
+        captainId: capId || "",
+        viceCaptainId: vcId || ""
+      });
+    } catch (e) {}
+  }
+
+  async function handleNextCareerMatch(updatedSeason) {
+    if (updatedSeason) setSeasonMeta(updatedSeason);
+    setCareerStep("playing_xi");
+    setCareerSubTab("step");
+    try {
+      await saveCareerProgress({
+        userId: authUser.userId,
+        userTeam,
+        currentStep: "playing_xi"
+      });
+    } catch (e) {}
+  }
+
+  async function handleCareerNewSeason() {
+    setMySquad([]);
+    setCareerXI([]);
+    setImpactPlayer(null);
+    setCaptainId("");
+    setViceCaptainId("");
+    setCareerStep("team_select");
+    setCareerSubTab("step");
+    try {
+      const fresh = await startNewSeason(userTeam, authUser.userId, "team_select");
+      if (fresh) setSeasonMeta(fresh);
+    } catch (e) {}
+  }
+
   if (!authUser) {
     return <LoginPage onLogin={handleLogin} />;
   }
+
+  const nextCareerMatchLabel = seasonMeta
+    ? seasonMeta.seasonRound < 14
+      ? `Match ${(seasonMeta.seasonRound || 0) + 1}/14 • ${userTeam} vs ${(seasonMeta.leagueOpponents || [])[seasonMeta.seasonRound] || "Opponent"}`
+      : "IPL Playoffs"
+    : "";
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-3 sm:p-6 overflow-x-clip">
       <div className="max-w-5xl mx-auto space-y-5">
         <AdBanner slotId={import.meta.env.VITE_AD_TOP_SLOT} />
-        <header className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <header className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-2xl font-extrabold text-white">IPL Fan Hub (MERN)</h1>
               <p className="text-xs text-slate-400 mt-0.5">
                 Signed in as <strong className="text-emerald-400">{authUser.name}</strong>
-                {authUser.isGuest ? " (Guest)" : ""} • Combined Career Flow or Separate Modules
+                {authUser.isGuest ? " (Guest)" : ""}
+                {appMode === "career" && careerStep !== "team_select" && (
+                  <> • Locked Team: <strong className="text-indigo-300">{userTeam} 🔒</strong></>
+                )}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={() => { setFlowMode("combined"); setActiveTab("auction"); }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${flowMode === "combined" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-300"}`}
-              >
-                Combined (Auction → Match)
-              </button>
-              <button
-                onClick={() => setFlowMode("separate")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${flowMode === "separate" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}
-              >
-                Separate Tabs
-              </button>
-              <button
-                onClick={handleLogout}
-                disabled={loggingOut}
-                className="bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
-              >
-                {loggingOut ? "Logging out..." : "Logout"}
-              </button>
-            </div>
+            <button
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
+            >
+              {loggingOut ? "Logging out..." : "Logout"}
+            </button>
           </div>
 
           <nav className="flex flex-wrap gap-2 pt-3 border-t border-slate-800">
-            {TABS.map((t) => (
+            {TOP_MODES.map((m) => (
               <button
-                key={t.id}
-                onClick={() => setActiveTab(t.id)}
+                key={m.id}
+                onClick={() => setAppMode(m.id)}
                 className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
-                  activeTab === t.id ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"
+                  appMode === m.id ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                 }`}
               >
-                {t.label}
+                {m.label}
               </button>
             ))}
           </nav>
         </header>
 
-        {activeTab === "auction" && (
-          <MockAuction
-            mySquad={mySquad}
-            setMySquad={setMySquad}
-            onProceedToMatch={() => setActiveTab("match")}
-          />
+        {appMode === "career" && (
+          <div className="space-y-4">
+            {careerStep !== "team_select" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5">
+                <div className="text-xs font-semibold text-indigo-300">
+                  {STEP_LABELS[careerStep] || "Career Season"}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setCareerSubTab("step")}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                      careerSubTab === "step" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"
+                    }`}
+                  >
+                    Active Step
+                  </button>
+                  <button
+                    onClick={() => setCareerSubTab("table")}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                      careerSubTab === "table" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-300"
+                    }`}
+                  >
+                    Points Table &amp; Playoffs
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {loadingResume ? (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-400">
+                Checking saved Career Season progress...
+              </div>
+            ) : careerSubTab === "table" && careerStep !== "team_select" ? (
+              <PointsTable userId={authUser.userId} userTeam={userTeam} />
+            ) : (
+              <>
+                {careerStep === "team_select" && (
+                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+                    <div>
+                      <h2 className="text-lg font-bold text-white">Step 1 — Choose Your IPL Franchise</h2>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Select 1 of the 10 IPL teams to begin your Career Season. Your team will be locked for the entire tournament.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                      {TEAMS.map((t) => (
+                        <button
+                          key={t}
+                          onClick={() => handleSelectCareerTeam(t)}
+                          className="bg-slate-950 hover:bg-indigo-600/20 border border-slate-800 hover:border-indigo-500 rounded-xl p-4 text-center transition cursor-pointer"
+                        >
+                          <div className="text-base font-extrabold text-white">{t}</div>
+                          <div className="text-[11px] text-slate-400 mt-0.5">Select &amp; Lock</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {(careerStep === "retentions" || careerStep === "auction") && (
+                  <MockAuction
+                    mySquad={mySquad}
+                    setMySquad={setMySquad}
+                    lockedTeam={userTeam}
+                    careerStep={careerStep}
+                    onEnterAuction={handleEnterAuction}
+                    onProceedToMatch={handleProceedToPlayingXI}
+                  />
+                )}
+
+                {careerStep === "playing_xi" && (
+                  <PlayingXI
+                    careerMode
+                    userTeam={userTeam}
+                    mySquad={mySquad}
+                    nextMatchLabel={nextCareerMatchLabel}
+                    initialXI={careerXI}
+                    initialImpact={impactPlayer}
+                    initialCaptainId={captainId}
+                    initialViceCaptainId={viceCaptainId}
+                    onConfirmXI={handleConfirmXI}
+                  />
+                )}
+
+                {(careerStep === "match" || careerStep === "champion") && (
+                  <MatchArena
+                    careerMode
+                    userId={authUser.userId}
+                    userTeam={userTeam}
+                    mySquad={mySquad}
+                    careerXI={careerXI}
+                    impactPlayer={impactPlayer}
+                    onNextMatch={handleNextCareerMatch}
+                    onCareerNewSeason={handleCareerNewSeason}
+                    onOpenTable={() => setCareerSubTab("table")}
+                  />
+                )}
+              </>
+            )}
+          </div>
         )}
-        {activeTab === "match" && (
+
+        {appMode === "quick" && (
           <MatchArena
             userId={authUser.userId}
             userTeam={userTeam}
             onChangeTeam={setUserTeam}
             mySquad={mySquad}
-            onOpenTable={() => setActiveTab("table")}
           />
         )}
-        {activeTab === "table" && <PointsTable userId={authUser.userId} userTeam={userTeam} onChangeTeam={setUserTeam} />}
-        {activeTab === "lineup" && <PlayingXI userTeam={userTeam} mySquad={mySquad} />}
-        {activeTab === "quiz" && <GuessPlayer />}
-        {activeTab === "predict" && <Predictions username={authUser.name} userId={authUser.userId} />}
+
+        {appMode === "quiz" && <GuessPlayer />}
+        {appMode === "predict" && <Predictions username={authUser.name} userId={authUser.userId} />}
+
         <AdBanner slotId={import.meta.env.VITE_AD_BOTTOM_SLOT} />
         <PolicyFooter />
       </div>
