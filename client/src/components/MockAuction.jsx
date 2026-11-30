@@ -35,6 +35,8 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
   const overseasCap = auctionType === "mini" ? 18.0 : 99.0;
 
   const retentionCost = retainedIds.reduce((sum, _id, idx) => sum + (RETENTION_SLABS[idx] || 4), 0);
+  const yrNum = Number(auctionYear);
+  const yearPool = allPlayers.filter((p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear));
 
   function toggleRetain(id) {
     if (retainedIds.includes(id)) {
@@ -198,8 +200,6 @@ export default function MockAuction({ mySquad, setMySquad, onProceedToMatch }) {
   }
 
   const boughtIds = new Set(mySquad.map((p) => p.id));
-  const yrNum = Number(auctionYear);
-  const yearPool = allPlayers.filter((p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear));
   const available = yearPool.filter((p) => {
     if (boughtIds.has(p.id) || aiSoldIds.includes(p.id)) return false;
     if (teamFilter !== "ALL" && p.team !== teamFilter) return false;
