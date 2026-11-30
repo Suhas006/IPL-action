@@ -70,7 +70,7 @@ function purgeQueue(excludeSocketId = null) {
 }
 
 io.on("connection", (socket) => {
-  socket.on("create_room", async ({ hostName = "Player 1", matchOvers = 5 } = {}) => {
+  socket.on("create_room", async ({ hostName = "Player 1", matchOvers = 5 } = {}, ack) => {
     try {
       const code = makeRoomCode();
       const initial = createInningsState();
@@ -87,31 +87,39 @@ io.on("connection", (socket) => {
       socketMeta.set(socket.id, { code, role: "host", isPublic: false });
       socket.emit("room_created", { room, role: "host" });
       socket.emit("room_update", room);
+      if (typeof ack === "function") ack({ ok: true, room, role: "host" });
     } catch (err) {
       socket.emit("room_error", { message: err.message });
+      if (typeof ack === "function") ack({ ok: false, message: err.message });
     }
   });
 
-  socket.on("join_room", async (payload) => {
+  socket.on("join_room", async (payload, ack) => {
     try {
       const rawCode = typeof payload === "string" ? payload : payload?.code;
       const playerName = typeof payload === "object" ? payload?.playerName : null;
       const cleanCode = String(rawCode || "").trim().toUpperCase();
-      if (!cleanCode) return;
+      if (!cleanCode) {
+        if (typeof ack === "function") ack({ ok: false, message: "Enter a valid room code." });
+        return;
+      }
 
       const room = await Room.findOne({ code: cleanCode });
       if (!room || room.status === "finished") {
         socket.emit("room_error", { message: "Room not found or already full" });
+        if (typeof ack === "function") ack({ ok: false, message: "Room not found or already full" });
         return;
       }
 
       const existingMeta = socketMeta.get(socket.id);
       if ((!existingMeta || existingMeta.code !== cleanCode) && room.status === "active" && !room.isPublic) {
         socket.emit("room_error", { message: "Room not found or already full" });
+        if (typeof ack === "function") ack({ ok: false, message: "Room not found or already full" });
         return;
       }
 
       socket.join(cleanCode);
+      let joinedRole = existingMeta?.role || "guest";
       if (!existingMeta || existingMeta.code !== cleanCode) {
         const isHostJoiningOwn = room.status === "waiting" && existingMeta?.code === cleanCode;
         if (!isHostJoiningOwn && room.status === "waiting" && !room.isPublic) {
@@ -119,6 +127,7 @@ io.on("connection", (socket) => {
           room.status = "active";
           room.commentary = `${room.guestName} joined! ${room.hostName} can call the toss.`;
           await room.save();
+          joinedRole = "guest";
           socketMeta.set(socket.id, { code: cleanCode, role: "guest", isPublic: false });
         } else if (!existingMeta) {
           socketMeta.set(socket.id, { code: cleanCode, role: "guest", isPublic: room.isPublic });
@@ -127,8 +136,10 @@ io.on("connection", (socket) => {
 
       io.to(cleanCode).emit("room_update", room);
       socket.emit("room_state", room);
+      if (typeof ack === "function") ack({ ok: true, room, role: joinedRole });
     } catch (err) {
       socket.emit("room_error", { message: err.message });
+      if (typeof ack === "function") ack({ ok: false, message: err.message });
     }
   });
 

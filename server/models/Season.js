@@ -3,6 +3,8 @@ const mongoose = require("mongoose");
 const SeasonSchema = new mongoose.Schema(
   {
     userId: { type: String, required: true, unique: true },
+    auctionYear: { type: String, default: "2025" },
+    activeTeams: { type: [String], default: [] },
     userTeam: { type: String, default: "CSK" },
     currentStep: {
       type: String,

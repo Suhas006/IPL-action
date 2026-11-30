@@ -4,23 +4,41 @@ const Season = require("../models/Season");
 const router = express.Router();
 const TEAMS = ["CSK", "MI", "RCB", "KKR", "SRH", "RR", "DC", "PBKS", "GT", "LSG"];
 
-function build14MatchSchedule(userTeam) {
-  const others = TEAMS.filter((t) => t !== userTeam); // 9 other teams
+function getTeamsForYear(year) {
+  const y = Number(year);
+  if (y <= 2010) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "DCH"];
+  if (y === 2011) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "DCH", "PWI", "KTK"];
+  if (y === 2012) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "DCH", "PWI"];
+  if (y === 2013) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "SRH", "PWI"];
+  if (y <= 2015) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "SRH"];
+  if (y <= 2017) return ["MI", "RCB", "KKR", "DD", "KXIP", "SRH", "RPS", "GL"];
+  if (y === 2018) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "SRH"];
+  if (y <= 2020) return ["CSK", "MI", "RCB", "KKR", "RR", "DC", "KXIP", "SRH"];
+  if (y === 2021) return ["CSK", "MI", "RCB", "KKR", "RR", "DC", "PBKS", "SRH"];
+  return TEAMS;
+}
+
+function build14MatchSchedule(userTeam, teams = TEAMS) {
+  const others = teams.filter((t) => t !== userTeam);
   const schedule = [];
-  // Play each of the 9 teams once, plus 5 return fixtures = 14 league matches (real IPL format)
-  others.forEach((t) => schedule.push(t));
-  for (let i = 0; i < 5; i++) schedule.push(others[i]);
+  for (let i = 0; i < 14; i++) {
+    schedule.push(others[i % others.length]);
+  }
   return schedule;
 }
 
-function buildFreshSeason(userId, userTeam = "CSK", trophies = 0, currentStep = "team_select") {
+function buildFreshSeason(userId, userTeam = "CSK", trophies = 0, currentStep = "team_select", auctionYear = "2025") {
+  const activeTeams = getTeamsForYear(auctionYear);
+  const validTeam = activeTeams.includes(userTeam) ? userTeam : activeTeams[0];
   const standings = {};
-  TEAMS.forEach((t) => {
+  activeTeams.forEach((t) => {
     standings[t] = { team: t, played: 0, won: 0, lost: 0, pts: 0, nrr: 0 };
   });
   return {
     userId,
-    userTeam,
+    auctionYear: String(auctionYear),
+    activeTeams,
+    userTeam: validTeam,
     currentStep,
     draftedSquad: [],
     playingXI: [],
@@ -29,7 +47,7 @@ function buildFreshSeason(userId, userTeam = "CSK", trophies = 0, currentStep = 
     viceCaptainId: "",
     trophies,
     seasonRound: 0, // 0..13 = 14 league matches, 14 = Q1/Elim, 15 = Q2, 16 = Final, 17 = Done
-    leagueOpponents: build14MatchSchedule(userTeam),
+    leagueOpponents: build14MatchSchedule(validTeam, activeTeams),
     standings,
     playoffSemi: { q1: null, elim: null, q2: null, finalTeams: null, champion: null }
   };
@@ -51,12 +69,12 @@ router.get("/:userId", async (req, res) => {
 
 router.post("/start", async (req, res) => {
   try {
-    const { userId = "default", userTeam = "CSK", currentStep = "team_select" } = req.body;
+    const { userId = "default", userTeam = "CSK", currentStep = "team_select", auctionYear = "2025" } = req.body;
     const existing = await Season.findOne({ userId });
     const trophies = existing ? existing.trophies : 0;
     const updated = await Season.findOneAndUpdate(
       { userId },
-      buildFreshSeason(userId, userTeam, trophies, currentStep),
+      buildFreshSeason(userId, userTeam, trophies, currentStep, auctionYear),
       { upsert: true, new: true }
     );
     res.json(updated);
@@ -127,8 +145,9 @@ router.post("/result", async (req, res) => {
         st[season.userTeam].lost += 1;
         st[season.userTeam].nrr -= nrrDelta;
       }
-      // Simulate other 4 matches in this 10-team round
-      const others = TEAMS.filter((t) => t !== season.userTeam && t !== opponent);
+      // Simulate other matches in this round
+      const roundTeams = season.activeTeams?.length ? season.activeTeams : getTeamsForYear(season.auctionYear || "2025");
+      const others = roundTeams.filter((t) => t !== season.userTeam && t !== opponent);
       for (let i = 0; i < others.length; i += 2) {
         if (!others[i + 1]) break;
         const w = Math.random() < 0.5 ? others[i] : others[i + 1];
@@ -220,8 +239,9 @@ router.post("/simulate-league", async (req, res) => {
     if (!season) return res.status(404).json({ error: "Season not found" });
 
     const st = season.standings;
+    const roundTeams = season.activeTeams?.length ? season.activeTeams : getTeamsForYear(season.auctionYear || "2025");
     while (season.seasonRound < 14) {
-      const opp = season.leagueOpponents[season.seasonRound] || TEAMS.find((t) => t !== season.userTeam);
+      const opp = season.leagueOpponents[season.seasonRound] || roundTeams.find((t) => t !== season.userTeam);
       const userWon = Math.random() < 0.55;
       const nrrDelta = +(0.12 + Math.random() * 0.35).toFixed(2);
       st[season.userTeam].played += 1;
@@ -239,7 +259,7 @@ router.post("/simulate-league", async (req, res) => {
         st[season.userTeam].lost += 1;
         st[season.userTeam].nrr -= nrrDelta;
       }
-      const others = TEAMS.filter((t) => t !== season.userTeam && t !== opp);
+      const others = roundTeams.filter((t) => t !== season.userTeam && t !== opp);
       for (let i = 0; i < others.length; i += 2) {
         if (!others[i + 1]) break;
         const w = Math.random() < 0.5 ? others[i] : others[i + 1];

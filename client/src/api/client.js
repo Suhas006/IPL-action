@@ -62,11 +62,11 @@ export async function fetchSeason(userId = "default") {
   return res.json();
 }
 
-export async function startNewSeason(userTeam, userId = "default", currentStep = "team_select") {
+export async function startNewSeason(userTeam, userId = "default", currentStep = "team_select", auctionYear = "2025") {
   const res = await fetch(`${API_URL}/api/season/start`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId, userTeam, currentStep })
+    body: JSON.stringify({ userId, userTeam, currentStep, auctionYear })
   });
   return res.json();
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { deleteGuestData, fetchSeason, saveCareerProgress, startNewSeason } from "./api/client.js";
-import { TEAMS } from "./data/players.js";
+import { getTeamsForYear } from "./data/players.js";
 import LoginPage from "./components/LoginPage.jsx";
 import MatchArena from "./components/MatchArena.jsx";
 import PointsTable from "./components/PointsTable.jsx";
@@ -10,6 +10,9 @@ import GuessPlayer from "./components/GuessPlayer.jsx";
 import Predictions from "./components/Predictions.jsx";
 import AdBanner from "./components/AdBanner.jsx";
 import PolicyFooter from "./components/PolicyFooter.jsx";
+
+const MEGA_YEARS = new Set(["2008", "2011", "2014", "2018", "2022", "2025"]);
+const IPL_YEARS = Array.from({ length: 2026 - 2008 + 1 }, (_, i) => String(2008 + i)).reverse();
 
 const TOP_MODES = [
   { id: "career", label: "Career Season" },
@@ -36,6 +39,7 @@ export default function App() {
   const [appMode, setAppMode] = useState(saved.appMode || "career");
   const [careerSubTab, setCareerSubTab] = useState("step"); // "step" | "table"
   const [careerStep, setCareerStep] = useState(saved.careerStep || "team_select");
+  const [auctionYear, setAuctionYear] = useState(saved.auctionYear || "2025");
   const [userTeam, setUserTeam] = useState(saved.userTeam || "CSK");
   const [mySquad, setMySquad] = useState(Array.isArray(saved.mySquad) ? saved.mySquad : []);
   const [careerXI, setCareerXI] = useState(Array.isArray(saved.careerXI) ? saved.careerXI : []);
@@ -54,6 +58,7 @@ export default function App() {
         JSON.stringify({
           appMode,
           careerStep,
+          auctionYear,
           userTeam,
           mySquad,
           careerXI,
@@ -64,7 +69,7 @@ export default function App() {
         })
       );
     } catch (e) {}
-  }, [appMode, careerStep, userTeam, mySquad, careerXI, impactPlayer, captainId, viceCaptainId, authUser]);
+  }, [appMode, careerStep, auctionYear, userTeam, mySquad, careerXI, impactPlayer, captainId, viceCaptainId, authUser]);
 
   // Save & Resume for Google Users
   useEffect(() => {
@@ -76,6 +81,7 @@ export default function App() {
         if (cancelled || !s) return;
         setSeasonMeta(s);
         if (s.currentStep && s.currentStep !== "team_select" && (s.seasonRound || 0) < 17) {
+          if (s.auctionYear) setAuctionYear(String(s.auctionYear));
           setUserTeam(s.userTeam || "CSK");
           setCareerStep(s.currentStep);
           if (Array.isArray(s.draftedSquad) && s.draftedSquad.length > 0) setMySquad(s.draftedSquad);
@@ -142,7 +148,7 @@ export default function App() {
     setCareerStep("retentions");
     setCareerSubTab("step");
     try {
-      const s = await startNewSeason(team, authUser.userId, "retentions");
+      const s = await startNewSeason(team, authUser.userId, "retentions", auctionYear);
       if (s) setSeasonMeta(s);
     } catch (e) {}
   }
@@ -212,7 +218,7 @@ export default function App() {
     setCareerStep("team_select");
     setCareerSubTab("step");
     try {
-      const fresh = await startNewSeason(userTeam, authUser.userId, "team_select");
+      const fresh = await startNewSeason(userTeam, authUser.userId, "team_select", auctionYear);
       if (fresh) setSeasonMeta(fresh);
     } catch (e) {}
   }
@@ -304,22 +310,39 @@ export default function App() {
             ) : (
               <>
                 {careerStep === "team_select" && (
-                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
-                    <div>
-                      <h2 className="text-lg font-bold text-white">Step 1 — Choose Your IPL Franchise</h2>
-                      <p className="text-xs text-slate-400 mt-1">
-                        Select 1 of the 10 IPL teams to begin your Career Season. Your team will be locked for the entire tournament.
-                      </p>
+                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-lg font-bold text-white">Step 1 — Pick Season Year &amp; IPL Franchise</h2>
+                        <p className="text-xs text-slate-400 mt-1">
+                          Select the IPL season year first, then choose from the franchises that played in {auctionYear}.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <label className="text-xs font-semibold text-slate-300">Season Year:</label>
+                        <select
+                          value={auctionYear}
+                          onChange={(e) => setAuctionYear(e.target.value)}
+                          className="bg-slate-950 border border-indigo-500/60 rounded-xl px-3 py-2 text-xs font-semibold text-white"
+                        >
+                          {IPL_YEARS.map((yr) => (
+                            <option key={yr} value={yr}>
+                              IPL {yr} ({MEGA_YEARS.has(yr) ? "Mega Auction" : "Mini Auction"})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                      {TEAMS.map((t) => (
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
+                      {getTeamsForYear(auctionYear).map((t) => (
                         <button
                           key={t}
                           onClick={() => handleSelectCareerTeam(t)}
                           className="bg-slate-950 hover:bg-indigo-600/20 border border-slate-800 hover:border-indigo-500 rounded-xl p-4 text-center transition cursor-pointer"
                         >
                           <div className="text-base font-extrabold text-white">{t}</div>
-                          <div className="text-[11px] text-slate-400 mt-0.5">Select &amp; Lock</div>
+                          <div className="text-[11px] text-slate-400 mt-0.5">IPL {auctionYear}</div>
                         </button>
                       ))}
                     </div>
@@ -332,6 +355,7 @@ export default function App() {
                     setMySquad={setMySquad}
                     lockedTeam={userTeam}
                     careerStep={careerStep}
+                    initialYear={auctionYear}
                     onEnterAuction={handleEnterAuction}
                     onProceedToMatch={handleProceedToPlayingXI}
                   />
@@ -340,6 +364,7 @@ export default function App() {
                 {careerStep === "playing_xi" && (
                   <PlayingXI
                     careerMode
+                    auctionYear={auctionYear}
                     userTeam={userTeam}
                     mySquad={mySquad}
                     nextMatchLabel={nextCareerMatchLabel}

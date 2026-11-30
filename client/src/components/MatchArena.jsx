@@ -171,6 +171,7 @@ export default function MatchArena({
   const [onlineStatus, setOnlineStatus] = useState("");
   const [onlineCooldown, setOnlineCooldown] = useState(0);
   const [onlineTossTimer, setOnlineTossTimer] = useState(20);
+  const [socketStatus, setSocketStatus] = useState(socket.connected ? "connected" : "disconnected");
 
   const initialOpponent = TEAMS.find((t) => t !== userTeam) || "MI";
   const [soloOpponent, setSoloOpponent] = useState(initialOpponent);
@@ -430,6 +431,9 @@ export default function MatchArena({
       setOnlineSearching(false);
     }
 
+    socket.on("connect", () => setSocketStatus("connected"));
+    socket.on("disconnect", () => setSocketStatus("disconnected"));
+    socket.on("connect_error", () => setSocketStatus("connecting"));
     socket.on("room_created", onRoomCreated);
     socket.on("room_update", applyRoomUpdate);
     socket.on("toss_result", applyRoomUpdate);
@@ -445,11 +449,17 @@ export default function MatchArena({
       setMode("private");
       setPrivateRole("guest");
       setJoinCode(clean);
+      setSocketStatus("connecting");
       socket.connect();
-      socket.emit("join_room", { code: clean, playerName: userTeam || userId });
+      socket.emit("join_room", { code: clean, playerName: userTeam || userId }, (res) => {
+        if (res && !res.ok) setPrivateStatus(res.message || "Room not found or already full");
+      });
     }
 
     return () => {
+      socket.off("connect");
+      socket.off("disconnect");
+      socket.off("connect_error");
       socket.off("room_created", onRoomCreated);
       socket.off("room_update", applyRoomUpdate);
       socket.off("toss_result", applyRoomUpdate);
@@ -586,16 +596,18 @@ export default function MatchArena({
           : `${soloOpponent} WON by ${firstScore - nextRuns} run(s)!`;
       }
       setSoloComment(resultText);
-      submitMatchResult({
-        userId,
-        opponent: soloOpponent,
-        userWon,
-        nrrDelta: Math.max(0.1, Math.abs(firstScore - nextRuns) / 20)
-      })
-        .then((updatedSeason) => {
-          if (updatedSeason && updatedSeason.standings) setSeason(updatedSeason);
+      if (careerMode) {
+        submitMatchResult({
+          userId,
+          opponent: soloOpponent,
+          userWon,
+          nrrDelta: Math.max(0.1, Math.abs(firstScore - nextRuns) / 20)
         })
-        .catch(() => {});
+          .then((updatedSeason) => {
+            if (updatedSeason && updatedSeason.standings) setSeason(updatedSeason);
+          })
+          .catch(() => {});
+      }
     } else {
       setCooldownSec(fastMode ? 1 : 5);
       setSoloComment(outcome.text);
@@ -656,19 +668,45 @@ export default function MatchArena({
   }
 
   function handleCreatePrivateRoom() {
-    setPrivateStatus("");
+    setPrivateStatus("Connecting to server...");
     setPrivateRole("host");
-    socket.connect();
-    socket.emit("create_room", { hostName: userTeam || userId, matchOvers: 5 });
+    if (!socket.connected) {
+      setSocketStatus("connecting");
+      socket.connect();
+    }
+    socket.emit("create_room", { hostName: userTeam || userId, matchOvers: 5 }, (res) => {
+      if (res?.ok && res.room) {
+        setPrivateRole(res.role || "host");
+        setPrivateCode(res.room.code);
+        setPrivateRoom(res.room);
+        setPrivateStatus("Waiting for friend to join...");
+      } else if (res && !res.ok) {
+        setPrivateStatus(res.message || "Could not create room.");
+      }
+    });
   }
 
   function handleJoinPrivateRoom() {
     const clean = joinCode.trim().toUpperCase();
-    if (!clean) return;
-    setPrivateStatus("");
+    if (!clean) {
+      setPrivateStatus("Enter a room code (e.g. IPL-XXXX).");
+      return;
+    }
+    setPrivateStatus("Joining room...");
     setPrivateRole("guest");
-    socket.connect();
-    socket.emit("join_room", { code: clean, playerName: userTeam || userId });
+    if (!socket.connected) {
+      setSocketStatus("connecting");
+      socket.connect();
+    }
+    socket.emit("join_room", { code: clean, playerName: userTeam || userId }, (res) => {
+      if (res && !res.ok) {
+        setPrivateStatus(res.message || "Room not found or already full");
+      } else if (res?.ok && res.room) {
+        setPrivateCode(res.room.code);
+        setPrivateRoom(res.room);
+        setPrivateStatus("");
+      }
+    });
   }
 
   function handleLeavePrivateRoom() {
@@ -956,7 +994,7 @@ export default function MatchArena({
           <div className="flex flex-wrap items-center justify-between gap-2 text-left border-b border-slate-800 pb-3">
             <div>
               <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">
-                {nextMatchInfo ? nextMatchInfo.label : "Pre-Match Coin Toss"}
+                {careerMode && nextMatchInfo ? nextMatchInfo.label : `Quick Match — ${userTeam} vs ${soloOpponent}`}
               </div>
               <div className="text-base font-extrabold text-white">{userTeam} vs {soloOpponent}</div>
             </div>
@@ -1333,6 +1371,17 @@ export default function MatchArena({
                   </div>
                 </div>
               )}
+              <div className="flex flex-wrap items-center gap-2">
+                {!privateRoom && (
+                  <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                    socketStatus === "connected"
+                      ? "bg-emerald-950/50 border-emerald-500/40 text-emerald-300"
+                      : "bg-amber-950/50 border-amber-500/40 text-amber-300"
+                  }`}>
+                    {socketStatus === "connected" ? "Server Connected ✓" : socketStatus === "connecting" ? "Connecting to server..." : "Server Idle (auto-connects)"}
+                  </span>
+                )}
+              </div>
               {privateStatus && !privateRoom && <div className="text-xs text-rose-400">{privateStatus}</div>}
             </div>
             {privateRoom && privateCode && <div ref={qrRef} className="bg-white p-2 rounded-lg shrink-0" />}
@@ -1357,7 +1406,12 @@ export default function MatchArena({
                 </button>
               )}
             </div>
-            <span className="text-xs text-slate-300">{onlineStatus || "Pair with any live online player."}</span>
+            <div className="flex items-center gap-2 text-xs text-slate-300">
+              {onlineSearching && (
+                <span className="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin inline-block" />
+              )}
+              <span>{onlineStatus || "Pair with any live online player."}</span>
+            </div>
           </div>
 
           {onlineRoom && renderMultiplayerMatch(onlineRoom, onlineRole, onlineCooldown, handleCancelOrLeaveOnline, true)}

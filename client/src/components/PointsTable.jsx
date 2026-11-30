@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { TEAMS } from "../data/players.js";
+import { getTeamsForYear } from "../data/players.js";
 import { fetchSeason, startNewSeason } from "../api/client.js";
 
 export default function PointsTable({ userId = "Guest", userTeam }) {
@@ -11,14 +11,18 @@ export default function PointsTable({ userId = "Guest", userTeam }) {
 
   async function handleStartNewSeason() {
     try {
-      const updated = await startNewSeason(userTeam, userId);
+      const updated = await startNewSeason(userTeam, userId, "team_select", season?.auctionYear || "2025");
       setSeason(updated);
     } catch (e) {}
   }
 
+  const activeTeams = season?.activeTeams?.length
+    ? season.activeTeams
+    : getTeamsForYear(season?.auctionYear || "2025");
+
   const rows = season?.standings
     ? Object.values(season.standings).sort((a, b) => (b.pts - a.pts) || (b.nrr - a.nrr))
-    : TEAMS.map((t) => ({ team: t, played: 0, won: 0, lost: 0, nrr: 0, pts: 0 }));
+    : activeTeams.map((t) => ({ team: t, played: 0, won: 0, lost: 0, nrr: 0, pts: 0 }));
 
   const playoffs = season?.playoffSemi || {};
   const leagueDone = (season?.seasonRound || 0) >= 14;
@@ -28,7 +32,9 @@ export default function PointsTable({ userId = "Guest", userTeam }) {
       <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-white">10-Team IPL Points Table (14 League Matches)</h2>
+            <h2 className="text-base font-bold text-white">
+              IPL {season?.auctionYear || "2025"} Points Table ({activeTeams.length} Teams • 14 League Matches)
+            </h2>
             <p className="text-xs text-slate-400">
               Top 4 qualify after 14 league matches for Qualifier 1, Eliminator, Qualifier 2 &amp; Final.
             </p>

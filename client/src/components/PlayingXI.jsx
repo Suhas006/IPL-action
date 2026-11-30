@@ -57,6 +57,7 @@ export default function PlayingXI({
   userTeam,
   mySquad = [],
   careerMode = false,
+  auctionYear = "2025",
   nextMatchLabel = "",
   initialXI = [],
   initialImpact = null,
@@ -64,6 +65,7 @@ export default function PlayingXI({
   initialViceCaptainId = "",
   onConfirmXI
 }) {
+  const supportsImpactPlayer = Number(auctionYear) >= 2023;
   const savedXi = (() => {
     try { return JSON.parse(localStorage.getItem("ipl_mern_xi") || "{}"); } catch (e) { return {}; }
   })();
@@ -141,7 +143,10 @@ export default function PlayingXI({
     .map((id) => visiblePlayers.find((p) => String(p.id) === id))
     .filter(Boolean);
   const benchPlayers = visiblePlayers.filter((p) => !lineupIds.includes(String(p.id)));
-  const selectedImpact = benchPlayers.find((p) => String(p.id) === String(impactId)) || benchPlayers[0] || null;
+  const selectedImpact =
+    supportsImpactPlayer && lineupIds.length === 11
+      ? benchPlayers.find((p) => String(p.id) === String(impactId)) || null
+      : null;
   const overseasCount = selectedPlayers.filter((p) => p.country !== "India").length;
 
   function updateCurrentTeam(updater) {
@@ -294,7 +299,7 @@ export default function PlayingXI({
       return;
     }
     if (onConfirmXI) {
-      onConfirmXI(selectedPlayers, selectedImpact, captainId, viceCaptainId);
+      onConfirmXI(selectedPlayers, supportsImpactPlayer ? selectedImpact : null, captainId, viceCaptainId);
     }
   }
 
@@ -388,28 +393,34 @@ export default function PlayingXI({
         </div>
       )}
 
-      {careerMode && benchPlayers.length > 0 && (
-        <div className="bg-slate-950 border border-indigo-500/30 rounded-xl p-3 space-y-2">
+      {careerMode && supportsImpactPlayer && benchPlayers.length > 0 && (
+        <div className={`bg-slate-950 border rounded-xl p-3 space-y-2 ${lineupIds.length === 11 ? "border-indigo-500/30" : "border-slate-800 opacity-70"}`}>
           <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
             Select 1 Impact Player (From Bench)
           </div>
-          <div className="flex flex-wrap gap-2">
-            {benchPlayers.map((p) => {
-              const isImp = selectedImpact && String(selectedImpact.id) === String(p.id);
-              return (
-                <button
-                  key={`imp-${p.id}`}
-                  onClick={() => setImpactId(String(p.id))}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-                    isImp ? "bg-amber-500 text-slate-950" : "bg-slate-900 border border-slate-700 text-slate-300"
-                  }`}
-                >
-                  <span>{p.name}</span>
-                  <span className="text-[10px] font-bold opacity-80">{roleBadge(p.role)}</span>
-                </button>
-              );
-            })}
-          </div>
+          {lineupIds.length < 11 ? (
+            <div className="text-xs text-slate-400">
+              Select all 11 starters first ({lineupIds.length}/11) to unlock Impact Player selection.
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {benchPlayers.map((p) => {
+                const isImp = selectedImpact && String(selectedImpact.id) === String(p.id);
+                return (
+                  <button
+                    key={`imp-${p.id}`}
+                    onClick={() => setImpactId(String(p.id))}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                      isImp ? "bg-amber-500 text-slate-950" : "bg-slate-900 border border-slate-700 text-slate-300"
+                    }`}
+                  >
+                    <span>{p.name}</span>
+                    <span className="text-[10px] font-bold opacity-80">{roleBadge(p.role)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

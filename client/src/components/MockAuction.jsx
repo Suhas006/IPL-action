@@ -1,22 +1,32 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { PLAYERS, RETENTION_SLABS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
+import { getTeamsForYear, PLAYERS, RETENTION_SLABS } from "../data/players.js";
 import { API_URL } from "../api/client.js";
 
 const AI_TEAMS = ["CSK", "MI", "RCB", "KKR", "SRH", "RR"];
 const MEGA_YEARS = new Set(["2008", "2011", "2014", "2018", "2022", "2025"]);
 const IPL_YEARS = Array.from({ length: 2026 - 2008 + 1 }, (_, i) => String(2008 + i)).reverse();
 
+function getEraHighlight(highlight, yrNum) {
+  if (!highlight) return "";
+  const years = highlight.match(/\b(20\d{2})\b/g);
+  if (years && years.some((y) => Number(y) > yrNum)) return "";
+  return highlight;
+}
+
 export default function MockAuction({
   mySquad,
   setMySquad,
   lockedTeam = null,
   careerStep = null, // "retentions" | "auction" | null
+  initialYear = "2025",
   onEnterAuction,
   onProceedToMatch
 }) {
   const [phase, setPhase] = useState(careerStep === "auction" ? "live" : "setup");
-  const [auctionYear, setAuctionYear] = useState("2025");
-  const [auctionType, setAuctionType] = useState("mega"); // "mega" | "mini"
+  const [auctionYear, setAuctionYear] = useState(String(initialYear || "2025"));
+  const [auctionType, setAuctionType] = useState(
+    MEGA_YEARS.has(String(initialYear || "2025")) ? "mega" : "mini"
+  );
   const [retainedIds, setRetainedIds] = useState([]);
   const [purse, setPurse] = useState(120.0);
   const [aiSoldIds, setAiSoldIds] = useState([]);
@@ -25,6 +35,14 @@ export default function MockAuction({
   const [teamFilter, setTeamFilter] = useState("ALL");
   const [allPlayers, setAllPlayers] = useState(PLAYERS);
   const [autoDraftSummary, setAutoDraftSummary] = useState(null);
+
+  useEffect(() => {
+    if (initialYear) {
+      const yr = String(initialYear);
+      setAuctionYear(yr);
+      setAuctionType(MEGA_YEARS.has(yr) ? "mega" : "mini");
+    }
+  }, [initialYear]);
 
   useEffect(() => {
     if (careerStep === "retentions") setPhase("setup");
@@ -51,58 +69,32 @@ export default function MockAuction({
     return () => { cancelled = true; };
   }, [auctionYear]);
 
+  const yrNum = Number(auctionYear);
+  const eraTeams = useMemo(() => getTeamsForYear(yrNum), [yrNum]);
   const maxPurse = auctionType === "mega" ? 120.0 : 65.0;
-  const maxRetentions = auctionType === "mega" ? 6 : 8;
+  const maxRetentions = yrNum === 2008 ? 0 : auctionType === "mega" ? 6 : 8;
   const overseasCap = auctionType === "mini" ? 18.0 : 99.0;
 
   const retentionCost = retainedIds.reduce((sum, _id, idx) => sum + (RETENTION_SLABS[idx] || 4), 0);
-  const yrNum = Number(auctionYear);
 
-  // Ensure 30+ players exist for every year (including 2008)
-  const yearPool = useMemo(() => {
-    const matched = allPlayers.filter(
-      (p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear)
-    );
-    if (matched.length >= 30) return matched;
-    const seen = new Set(matched.map((p) => p.id));
-    const padded = [...matched];
-    for (const p of allPlayers) {
-      if (padded.length >= 36) break;
-      if (!seen.has(p.id)) {
-        seen.add(p.id);
-        padded.push(p);
-      }
-    }
-    return padded;
-  }, [allPlayers, yrNum]);
+  // Strict era filtering — never leak post-2008 players into 2008
+  const yearPool = useMemo(
+    () =>
+      allPlayers.filter(
+        (p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear)
+      ),
+    [allPlayers, yrNum]
+  );
 
-  // Locked team retention pool
+  // Strict era + locked team retention pool
   const retentionPool = useMemo(() => {
+    if (maxRetentions === 0) return [];
     if (!lockedTeam) return yearPool;
-    const teamPlayers = allPlayers.filter((p) => p.team === lockedTeam);
-    const seen = new Set(teamPlayers.map((p) => p.name.toLowerCase()));
-    const roster = TEAM_ROSTERS[lockedTeam];
-    const extras = [];
-    if (roster) {
-      [...roster.batters, ...roster.bowlers].forEach((rp, idx) => {
-        if (!seen.has(rp.name.toLowerCase())) {
-          seen.add(rp.name.toLowerCase());
-          extras.push({
-            id: `${lockedTeam}-ret-${idx}`,
-            name: rp.name,
-            role: rp.role || "Bowler",
-            country: "India",
-            team: lockedTeam,
-            price: 2.0,
-            style: rp.style || "Right-hand Bat"
-          });
-        }
-      });
-    }
-    return [...teamPlayers, ...extras];
-  }, [lockedTeam, allPlayers, yearPool]);
+    return yearPool.filter((p) => p.team === lockedTeam);
+  }, [lockedTeam, yearPool, maxRetentions]);
 
   function toggleRetain(id) {
+    if (maxRetentions === 0) return;
     setRetainedIds((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id);
       if (prev.length < maxRetentions) return [...prev, id];
@@ -250,7 +242,11 @@ export default function MockAuction({
               {lockedTeam ? `${lockedTeam} Retentions: ` : "Retained: "}
               {retainedIds.length}/{maxRetentions} • Starting Purse: ₹{(maxPurse - retentionCost).toFixed(1)} Cr
             </div>
-            <div className="text-[11px] text-amber-300">Deduction: ₹{retentionCost} Cr</div>
+            <div className="text-[11px] text-amber-300">
+              {yrNum === 2008
+                ? "IPL 2008 Open Mega Auction — 0 Retentions"
+                : `Deduction: ₹${retentionCost} Cr`}
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             <button onClick={startAuction} className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-4 py-2 rounded-xl text-xs cursor-pointer">
@@ -264,68 +260,90 @@ export default function MockAuction({
 
         <div>
           <h2 className="text-lg font-bold text-white">
-            {lockedTeam ? `${lockedTeam} Retentions` : "Auction Setup & Retentions"}
+            {lockedTeam ? `${lockedTeam} • IPL ${auctionYear} Retentions` : "Auction Setup & Retentions"}
           </h2>
           <p className="text-xs text-slate-400">
-            {lockedTeam
-              ? `Choose players from ${lockedTeam} to retain before entering the ${auctionYear} ${auctionType === "mega" ? "Mega" : "Mini"} Auction.`
-              : "Choose the auction year, Mega vs Mini format, and players to retain before bidding."}
+            {yrNum === 2008
+              ? "Inaugural IPL 2008 was an Open Mega Auction with 0 retentions—every player goes into the auction pool."
+              : lockedTeam
+                ? `Choose ${auctionYear}-era players from ${lockedTeam} to retain before entering the ${auctionYear} ${auctionType === "mega" ? "Mega" : "Mini"} Auction.`
+                : "Choose the auction year, Mega vs Mini format, and players to retain before bidding."}
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Auction Year</label>
-            <select
-              value={auctionYear}
-              onChange={(e) => {
-                const yr = e.target.value;
-                setAuctionYear(yr);
-                setAuctionType(MEGA_YEARS.has(yr) ? "mega" : "mini");
-                setRetainedIds([]);
-              }}
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
-            >
-              {IPL_YEARS.map((yr) => (
-                <option key={yr} value={yr}>
-                  IPL {yr} ({MEGA_YEARS.has(yr) ? "Mega Auction" : "Mini Auction"})
-                </option>
-              ))}
-            </select>
+            {careerStep ? (
+              <div className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white font-semibold">
+                IPL {auctionYear} 🔒
+              </div>
+            ) : (
+              <select
+                value={auctionYear}
+                onChange={(e) => {
+                  const yr = e.target.value;
+                  setAuctionYear(yr);
+                  setAuctionType(MEGA_YEARS.has(yr) ? "mega" : "mini");
+                  setRetainedIds([]);
+                }}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+              >
+                {IPL_YEARS.map((yr) => (
+                  <option key={yr} value={yr}>
+                    IPL {yr} ({MEGA_YEARS.has(yr) ? "Mega Auction" : "Mini Auction"})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
           <div>
             <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Auction Format (Auto-Synced)</label>
             <div className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-indigo-300 font-semibold">
-              {auctionType === "mega"
-                ? "Mega Auction (₹120 Cr Purse • Max 6 Retentions)"
-                : "Mini Auction (₹65 Cr Purse • Max 8 Retentions • ₹18 Cr Overseas Cap)"}
+              {yrNum === 2008
+                ? "Open Mega Auction (₹120 Cr Purse • 0 Retentions)"
+                : auctionType === "mega"
+                  ? "Mega Auction (₹120 Cr Purse • Max 6 Retentions)"
+                  : "Mini Auction (₹65 Cr Purse • Max 8 Retentions • ₹18 Cr Overseas Cap)"}
             </div>
           </div>
         </div>
 
-        <div className="space-y-2">
-          <div className="flex flex-wrap justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-300">
-              Select {lockedTeam ? `${lockedTeam} ` : ""}Players to Retain ({retainedIds.length}/{maxRetentions})
-            </span>
-            <span className="text-slate-400">{retentionPool.length} eligible players</span>
+        {maxRetentions === 0 ? (
+          <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs text-amber-300">
+            IPL 2008 has 0 retentions. Click <strong>Proceed to Mock Auction →</strong> or <strong>Auto-Complete Auction →</strong> above to draft your {lockedTeam || "IPL"} squad from {yearPool.length} era-accurate 2008 players!
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {retentionPool.map((p) => {
-              const isRetained = retainedIds.includes(p.id);
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => toggleRetain(p.id)}
-                  className={`text-left p-3 rounded-xl border transition cursor-pointer ${isRetained ? "bg-indigo-600/20 border-indigo-500 text-white" : "bg-slate-950 border-slate-800 text-slate-300"}`}
-                >
-                  <div className="font-semibold text-xs">{p.name} ({p.country})</div>
-                  <div className="text-[11px] text-slate-400">{p.role} • {p.team}</div>
-                </button>
-              );
-            })}
+        ) : (
+          <div className="space-y-2">
+            <div className="flex flex-wrap justify-between gap-2 text-xs">
+              <span className="font-semibold text-slate-300">
+                Select {lockedTeam ? `${lockedTeam} ` : ""}Players to Retain ({retainedIds.length}/{maxRetentions})
+              </span>
+              <span className="text-slate-400">{retentionPool.length} eligible {auctionYear} players</span>
+            </div>
+            {retentionPool.length === 0 ? (
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs text-slate-400">
+                No pre-registered retentions for {lockedTeam} in {auctionYear}. Proceed to Mock Auction to draft from {yearPool.length} players!
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {retentionPool.map((p) => {
+                  const isRetained = retainedIds.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => toggleRetain(p.id)}
+                      className={`text-left p-3 rounded-xl border transition cursor-pointer ${isRetained ? "bg-indigo-600/20 border-indigo-500 text-white" : "bg-slate-950 border-slate-800 text-slate-300"}`}
+                    >
+                      <div className="font-semibold text-xs">{p.name} ({p.country})</div>
+                      <div className="text-[11px] text-slate-400">{p.role} • {p.team}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </div>
     );
   }
@@ -413,7 +431,9 @@ export default function MockAuction({
               <span className="text-[10px] uppercase tracking-wider text-indigo-300 font-semibold">On the Auction Block</span>
               <h3 className="text-lg font-bold text-white">{lot.player.name}</h3>
               <div className="text-xs text-slate-300">{lot.player.country} • {lot.player.role} ({lot.player.style}) • Team: {lot.player.team} • Active: {lot.player.fromYear || 2008}–{lot.player.toYear || 2026}</div>
-              {lot.player.highlight && <div className="text-xs text-amber-300 mt-1">{lot.player.highlight}</div>}
+              {getEraHighlight(lot.player.highlight, yrNum) && (
+                <div className="text-xs text-amber-300 mt-1">{getEraHighlight(lot.player.highlight, yrNum)}</div>
+              )}
             </div>
             <div className="text-right">
               <div className="text-xl font-extrabold text-emerald-400">₹{lot.currentBid.toFixed(1)} Cr</div>
@@ -434,27 +454,30 @@ export default function MockAuction({
       {available.length > 0 && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-semibold uppercase text-slate-400">All Registered Players ({available.length} shown)</div>
+            <div className="text-xs font-semibold uppercase text-slate-400">IPL {auctionYear} Players ({available.length} shown)</div>
             <div className="flex flex-wrap gap-2 w-full sm:w-auto">
               <input value={auctionSearch} onChange={(e) => setAuctionSearch(e.target.value)} placeholder="Search name or country..." className="flex-1 sm:flex-initial min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs" />
               <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
                 <option value="ALL">All Teams</option>
-                {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
+                {eraTeams.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
-            {available.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3">
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-white truncate">{p.name} ({p.country})</div>
-                  <div className="text-[11px] text-slate-400 truncate">
-                    {p.role} • Base ₹{Number(p.price || 2).toFixed(1)} Cr{p.highlight ? ` • ${p.highlight}` : ""}
+            {available.map((p) => {
+              const hl = getEraHighlight(p.highlight, yrNum);
+              return (
+                <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white truncate">{p.name} ({p.country})</div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      {p.role} • Base ₹{Number(p.price || 2).toFixed(1)} Cr{hl ? ` • ${hl}` : ""}
+                    </div>
                   </div>
+                  <button onClick={() => startLot(p)} className="bg-emerald-600 text-white text-xs px-3 py-1.5 rounded-lg shrink-0 cursor-pointer">Bid</button>
                 </div>
-                <button onClick={() => startLot(p)} className="bg-emerald-600 text-white text-xs px-3 py-1.5 rounded-lg shrink-0 cursor-pointer">Bid</button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

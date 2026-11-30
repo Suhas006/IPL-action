@@ -1,6 +1,20 @@
 export const TEAMS = ["CSK", "MI", "RCB", "KKR", "SRH", "RR", "DC", "PBKS", "GT", "LSG"];
 export const RETENTION_SLABS = [18, 14, 11, 18, 14, 4];
 
+export function getTeamsForYear(year) {
+  const y = Number(year);
+  if (y <= 2010) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "DCH"];
+  if (y === 2011) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "DCH", "PWI", "KTK"];
+  if (y === 2012) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "DCH", "PWI"];
+  if (y === 2013) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "SRH", "PWI"];
+  if (y <= 2015) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "SRH"];
+  if (y <= 2017) return ["MI", "RCB", "KKR", "DD", "KXIP", "SRH", "RPS", "GL"];
+  if (y === 2018) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "SRH"];
+  if (y <= 2020) return ["CSK", "MI", "RCB", "KKR", "RR", "DC", "KXIP", "SRH"];
+  if (y === 2021) return ["CSK", "MI", "RCB", "KKR", "RR", "DC", "PBKS", "SRH"];
+  return ["CSK", "MI", "RCB", "KKR", "SRH", "RR", "DC", "PBKS", "GT", "LSG"];
+}
+
 export const BOWLERS = [
   { id: 2, name: "Jasprit Bumrah", style: "Right-Arm Fast", armStyle: "RAP", role: "Bowler" },
   { id: 5, name: "Rashid Khan", style: "Right-Arm Leg-Spin", armStyle: "RLS", role: "All-Rounder" },
@@ -179,6 +193,57 @@ export const TEAM_ROSTERS = {
       { id: "lsg-4", name: "Mohsin Khan", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
       { id: "lsg-5", name: "Akash Deep", style: "Right-arm Seam", armStyle: "RAP", role: "Bowler" }
     ]
+  },
+  DD: {
+    batters: [
+      { name: "Virender Sehwag", role: "Batter" },
+      { name: "Gautam Gambhir", role: "Batter" },
+      { name: "Shikhar Dhawan", role: "Batter" },
+      { name: "AB de Villiers", role: "Batter" },
+      { name: "Dinesh Karthik", role: "WK-Batter" },
+      { name: "Tilakaratne Dilshan", role: "All-Rounder" }
+    ],
+    bowlers: [
+      { id: "dd-1", name: "Glenn McGrath", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "dd-2", name: "Daniel Vettori", style: "Left-arm Spin", armStyle: "LAS", role: "Bowler" },
+      { id: "dd-3", name: "Amit Mishra", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "Bowler" },
+      { id: "dd-4", name: "Ashish Nehra", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
+      { id: "dd-5", name: "Pradeep Sangwan", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" }
+    ]
+  },
+  KXIP: {
+    batters: [
+      { name: "Shaun Marsh", role: "Batter" },
+      { name: "Kumar Sangakkara", role: "WK-Batter" },
+      { name: "Mahela Jayawardene", role: "Batter" },
+      { name: "Yuvraj Singh", role: "All-Rounder" },
+      { name: "David Miller", role: "Batter" },
+      { name: "Irfan Pathan", role: "All-Rounder" }
+    ],
+    bowlers: [
+      { id: "kxip-1", name: "Brett Lee", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "kxip-2", name: "S Sreesanth", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "kxip-3", name: "Piyush Chawla", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "Bowler" },
+      { id: "kxip-4", name: "Ramesh Powar", style: "Right-arm Off-Spin", armStyle: "ROS", role: "Bowler" },
+      { id: "kxip-5", name: "Mitchell Johnson", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" }
+    ]
+  },
+  DCH: {
+    batters: [
+      { name: "Adam Gilchrist", role: "WK-Batter" },
+      { name: "Herschelle Gibbs", role: "Batter" },
+      { name: "VVS Laxman", role: "Batter" },
+      { name: "Rohit Sharma", role: "Batter" },
+      { name: "Andrew Symonds", role: "All-Rounder" },
+      { name: "Tirumalasetti Suman", role: "Batter" }
+    ],
+    bowlers: [
+      { id: "dch-1", name: "RP Singh", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
+      { id: "dch-2", name: "Pragyan Ojha", style: "Left-arm Spin", armStyle: "LAS", role: "Bowler" },
+      { id: "dch-3", name: "Dale Steyn", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "dch-4", name: "Chaminda Vaas", style: "Left-arm Swing", armStyle: "LAP", role: "Bowler" },
+      { id: "dch-5", name: "Fidel Edwards", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" }
+    ]
   }
 };
 
@@ -237,7 +302,52 @@ export const PLAYERS = [
   { id: 52, name: "Prasidh Krishna", country: "India", role: "Bowler", style: "Right-arm Fast", team: "GT", fromYear: 2018, toYear: 2026, price: 1.5, highlight: "IPL 2025 Purple Cap (25 wickets)", clues: ["Country: India • Tall Fast Bowler", "Plays for Gujarat Titans", "Won IPL 2025 Purple Cap with 25 wickets"] },
   { id: 53, name: "Axar Patel", country: "India", role: "All-Rounder", style: "Left-arm Spin", team: "DC", fromYear: 2014, toYear: 2026, price: 2.0, highlight: "139+ IPL wickets • DC Captain", clues: ["Country: India • Left-arm Spin All-Rounder", "Delhi Capitals star", "139+ IPL wickets"] },
   { id: 54, name: "Vaibhav Suryavanshi", country: "India", role: "Batter", style: "Left-hand Bat", team: "RR", fromYear: 2025, toYear: 2026, price: 0.5, highlight: "776 runs at 237.31 SR in IPL 2026 • 36-ball 100", clues: ["Country: India • Teenage Left-hand Opener", "Plays for Rajasthan Royals", "Hit a 36-ball century and 776 runs in IPL 2026"] },
-  { id: 55, name: "Piyush Chawla", country: "India", role: "Bowler", style: "Right-arm Leg-Spin", team: "MI", fromYear: 2008, toYear: 2024, price: 1.0, highlight: "192 IPL wickets • Veteran leg-spinner", clues: ["Country: India • Leg-Spin Bowler", "Played for PBKS, KKR, CSK, and MI", "192 career IPL wickets"] }
+  { id: 55, name: "Piyush Chawla", country: "India", role: "Bowler", style: "Right-arm Leg-Spin", team: "MI", fromYear: 2008, toYear: 2024, price: 1.0, highlight: "192 IPL wickets • Veteran leg-spinner", clues: ["Country: India • Leg-Spin Bowler", "Played for PBKS, KKR, CSK, and MI", "192 career IPL wickets"] },
+  { id: 56, name: "Sachin Tendulkar", country: "India", role: "Batter", style: "Right-hand Bat", team: "MI", fromYear: 2008, toYear: 2013, price: 2.0, highlight: "Orange Cap 2010 • 2,334 IPL runs", clues: ["Country: India • Opening Batter", "Mumbai Indians icon", "Won the IPL 2010 Orange Cap"] },
+  { id: 57, name: "Sourav Ganguly", country: "India", role: "Batter", style: "Left-hand Bat", team: "KKR", fromYear: 2008, toYear: 2012, price: 2.0, highlight: "KKR & PWI Captain • 1,349 IPL runs", clues: ["Country: India • Left-hand Batter", "Captained KKR in IPL 2008", "Also led Pune Warriors India"] },
+  { id: 58, name: "Rahul Dravid", country: "India", role: "Batter", style: "Right-hand Bat", team: "RCB", fromYear: 2008, toYear: 2013, price: 2.0, highlight: "RCB & RR Captain • 2,174 IPL runs", clues: ["Country: India • Classical Batter", "Captained RCB and Rajasthan Royals", "2,174 IPL runs"] },
+  { id: 59, name: "Virender Sehwag", country: "India", role: "Batter", style: "Right-hand Bat", team: "DD", fromYear: 2008, toYear: 2015, price: 2.0, highlight: "2,728 IPL runs • 155+ Strike Rate", clues: ["Country: India • Explosive Opener", "Delhi Daredevils icon", "Scored 122 for KXIP in 2014"] },
+  { id: 60, name: "Adam Gilchrist", country: "Australia", role: "WK-Batter", style: "Left-hand Bat", team: "DCH", fromYear: 2008, toYear: 2013, price: 2.0, highlight: "IPL 2009 Champion Captain • 2,069 runs", clues: ["Country: Australia • Wicketkeeper Opener", "Led Deccan Chargers to the 2009 title", "Took a wicket with his only IPL ball"] },
+  { id: 61, name: "Shane Warne", country: "Australia", role: "Bowler", style: "Right-arm Leg-Spin", team: "RR", fromYear: 2008, toYear: 2011, price: 2.0, highlight: "Inaugural IPL 2008 Champion Captain", clues: ["Country: Australia • Leg-Spin Legend", "Led Rajasthan Royals to the 2008 IPL title", "57 IPL wickets"] },
+  { id: 62, name: "Matthew Hayden", country: "Australia", role: "Batter", style: "Left-hand Bat", team: "CSK", fromYear: 2008, toYear: 2010, price: 2.0, highlight: "Orange Cap 2009 • CSK Opener", clues: ["Country: Australia • Left-hand Opener", "Played for Chennai Super Kings", "Won the 2009 Orange Cap"] },
+  { id: 63, name: "Glenn McGrath", country: "Australia", role: "Bowler", style: "Right-arm Fast", team: "DD", fromYear: 2008, toYear: 2009, price: 1.5, highlight: "Delhi Daredevils pace spearhead", clues: ["Country: Australia • Fast Bowler", "Played for Delhi Daredevils in 2008", "6.61 IPL economy rate"] },
+  { id: 64, name: "Jacques Kallis", country: "South Africa", role: "All-Rounder", style: "Right-hand Bat / Pace", team: "RCB", fromYear: 2008, toYear: 2014, price: 2.0, highlight: "2,427 runs & 65 wickets • 2x IPL Champion", clues: ["Country: South Africa • All-Rounder", "Played for RCB and KKR", "Won 2 IPL titles with KKR"] },
+  { id: 65, name: "Gautam Gambhir", country: "India", role: "Batter", style: "Left-hand Bat", team: "DD", fromYear: 2008, toYear: 2018, price: 2.0, highlight: "4,217 IPL runs • 2x KKR Champion Captain", clues: ["Country: India • Left-hand Opener", "Started at DD, led KKR to 2 titles", "4,217 IPL runs"] },
+  { id: 66, name: "Zaheer Khan", country: "India", role: "Bowler", style: "Left-arm Fast", team: "RCB", fromYear: 2008, toYear: 2017, price: 1.5, highlight: "102 IPL wickets • Left-arm swing", clues: ["Country: India • Left-arm Pacer", "Played for RCB, MI, and DD", "102 career IPL wickets"] },
+  { id: 67, name: "Yuvraj Singh", country: "India", role: "All-Rounder", style: "Left-hand Bat / Spin", team: "KXIP", fromYear: 2008, toYear: 2019, price: 2.0, highlight: "2,750 IPL runs & 2 hat-tricks", clues: ["Country: India • Left-hand All-Rounder", "Captained KXIP and PWI", "Took two IPL hat-tricks in 2009"] },
+  { id: 68, name: "Harbhajan Singh", country: "India", role: "Bowler", style: "Right-arm Off-Spin", team: "MI", fromYear: 2008, toYear: 2021, price: 1.5, highlight: "150 IPL wickets • 3x MI Champion", clues: ["Country: India • Off-Spinner", "Played for MI, CSK, and KKR", "150 career IPL wickets"] },
+  { id: 69, name: "Brendon McCullum", country: "New Zealand", role: "WK-Batter", style: "Right-hand Bat", team: "KKR", fromYear: 2008, toYear: 2018, price: 2.0, highlight: "158* in the very first IPL match", clues: ["Country: New Zealand • Explosive Opener", "Hit 158* in IPL's opening match in 2008", "Played for KKR, CSK, and RCB"] },
+  { id: 70, name: "Sanath Jayasuriya", country: "Sri Lanka", role: "All-Rounder", style: "Left-hand Bat / Spin", team: "MI", fromYear: 2008, toYear: 2010, price: 1.5, highlight: "114* off 48 balls vs CSK in 2008", clues: ["Country: Sri Lanka • Explosive Opener", "Played for Mumbai Indians", "Hit 114* against CSK in 2008"] },
+  { id: 71, name: "Graeme Smith", country: "South Africa", role: "Batter", style: "Left-hand Bat", team: "RR", fromYear: 2008, toYear: 2011, price: 1.5, highlight: "IPL 2008 Champion opener with RR", clues: ["Country: South Africa • Opening Batter", "Played for Rajasthan Royals and PWI", "Won IPL 2008 with RR"] },
+  { id: 72, name: "Yusuf Pathan", country: "India", role: "All-Rounder", style: "Right-hand Bat / Spin", team: "RR", fromYear: 2008, toYear: 2019, price: 1.5, highlight: "37-ball 100 • 3x IPL Champion", clues: ["Country: India • Power Hitter", "Won titles with RR and KKR", "Hit a 37-ball century in 2010"] },
+  { id: 73, name: "Irfan Pathan", country: "India", role: "All-Rounder", style: "Left-arm Swing", team: "KXIP", fromYear: 2008, toYear: 2017, price: 1.5, highlight: "80 IPL wickets & 1,139 runs", clues: ["Country: India • Left-arm All-Rounder", "Played for KXIP, DD, SRH, and RPS", "80 IPL wickets"] },
+  { id: 74, name: "Ishant Sharma", country: "India", role: "Bowler", style: "Right-arm Fast", team: "KKR", fromYear: 2008, toYear: 2026, price: 1.5, highlight: "5/12 vs KTK • Veteran pacer", clues: ["Country: India • Tall Fast Bowler", "Started at KKR in 2008", "Best IPL figures of 5/12"] },
+  { id: 75, name: "Brett Lee", country: "Australia", role: "Bowler", style: "Right-arm Fast", team: "KXIP", fromYear: 2008, toYear: 2013, price: 1.5, highlight: "Express pace for KXIP & KKR", clues: ["Country: Australia • Express Pacer", "Played for KXIP and KKR", "Won IPL 2012 with KKR"] },
+  { id: 76, name: "Daniel Vettori", country: "New Zealand", role: "Bowler", style: "Left-arm Spin", team: "DD", fromYear: 2008, toYear: 2012, price: 1.5, highlight: "Captained RCB • 6.78 economy", clues: ["Country: New Zealand • Left-arm Spinner", "Played for DD and captained RCB", "Career economy under 6.8"] },
+  { id: 77, name: "Shaun Marsh", country: "Australia", role: "Batter", style: "Left-hand Bat", team: "KXIP", fromYear: 2008, toYear: 2017, price: 1.5, highlight: "Inaugural 2008 Orange Cap (616 runs)", clues: ["Country: Australia • Left-hand Batter", "KXIP stalwart", "Won the first-ever Orange Cap in 2008"] },
+  { id: 78, name: "Kumar Sangakkara", country: "Sri Lanka", role: "WK-Batter", style: "Left-hand Bat", team: "KXIP", fromYear: 2008, toYear: 2013, price: 1.5, highlight: "Captained KXIP, DCH & SRH", clues: ["Country: Sri Lanka • Wicketkeeper-Batter", "Played for KXIP, DCH, and SRH", "1,687 IPL runs"] },
+  { id: 79, name: "Mahela Jayawardene", country: "Sri Lanka", role: "Batter", style: "Right-hand Bat", team: "KXIP", fromYear: 2008, toYear: 2013, price: 1.5, highlight: "110* for KXIP • KTK & DD Captain", clues: ["Country: Sri Lanka • Classical Batter", "Played for KXIP, KTK, and DD", "1,802 IPL runs"] },
+  { id: 80, name: "Michael Hussey", country: "Australia", role: "Batter", style: "Left-hand Bat", team: "CSK", fromYear: 2008, toYear: 2015, price: 1.5, highlight: "Orange Cap 2013 (733 runs)", clues: ["Country: Australia • Mr. Cricket", "CSK opening great", "Won the 2013 Orange Cap"] },
+  { id: 81, name: "Albie Morkel", country: "South Africa", role: "All-Rounder", style: "Left-hand Bat / Pace", team: "CSK", fromYear: 2008, toYear: 2016, price: 1.5, highlight: "85 IPL wickets & 2x CSK Champion", clues: ["Country: South Africa • All-Rounder", "CSK power hitter & bowler", "85 IPL wickets"] },
+  { id: 82, name: "Makhaya Ntini", country: "South Africa", role: "Bowler", style: "Right-arm Fast", team: "CSK", fromYear: 2008, toYear: 2009, price: 1.0, highlight: "Hat-trick vs KKR in IPL 2008", clues: ["Country: South Africa • Fast Bowler", "Played for CSK in 2008–2009", "Took a hat-trick against KKR in 2008"] },
+  { id: 83, name: "RP Singh", country: "India", role: "Bowler", style: "Left-arm Fast", team: "DCH", fromYear: 2008, toYear: 2016, price: 1.5, highlight: "Purple Cap 2009 (23 wickets)", clues: ["Country: India • Left-arm Pacer", "Won Purple Cap in 2009 with DCH", "90 IPL wickets"] },
+  { id: 84, name: "Pragyan Ojha", country: "India", role: "Bowler", style: "Left-arm Spin", team: "DCH", fromYear: 2008, toYear: 2015, price: 1.0, highlight: "Purple Cap 2010 (21 wickets)", clues: ["Country: India • Left-arm Spinner", "Played for DCH and MI", "Won Purple Cap in 2010"] },
+  { id: 85, name: "VVS Laxman", country: "India", role: "Batter", style: "Right-hand Bat", team: "DCH", fromYear: 2008, toYear: 2011, price: 1.0, highlight: "DCH & KTK Batter", clues: ["Country: India • Stylish Batter", "Captained Deccan Chargers in 2008", "Also played for Kochi Tuskers Kerala"] },
+  { id: 86, name: "Andrew Symonds", country: "Australia", role: "All-Rounder", style: "Right-hand Bat / Spin", team: "DCH", fromYear: 2008, toYear: 2011, price: 1.5, highlight: "117* in 2008 • 2009 Champion", clues: ["Country: Australia • All-Rounder", "Key part of DCH 2009 title win", "Hit 117* in IPL 2008"] },
+  { id: 87, name: "Shane Watson", country: "Australia", role: "All-Rounder", style: "Right-hand Bat / Pace", team: "RR", fromYear: 2008, toYear: 2020, price: 2.0, highlight: "2x MVP (2008, 2013) • 3,874 runs", clues: ["Country: Australia • All-Rounder", "Won IPL titles with RR and CSK", "Hit 117* in the 2018 IPL Final"] },
+  { id: 88, name: "Dale Steyn", country: "South Africa", role: "Bowler", style: "Right-arm Fast", team: "RCB", fromYear: 2008, toYear: 2020, price: 2.0, highlight: "97 IPL wickets • 6.91 economy", clues: ["Country: South Africa • Steyn Gun", "Played for RCB, DCH, SRH, and GL", "97 career IPL wickets"] },
+  { id: 89, name: "Anil Kumble", country: "India", role: "Bowler", style: "Right-arm Leg-Spin", team: "RCB", fromYear: 2008, toYear: 2010, price: 1.5, highlight: "5/5 vs RR • RCB Captain", clues: ["Country: India • Leg-Spin Legend", "Took 5/5 for RCB in 2009", "Captained RCB to the 2009 Final"] },
+  { id: 90, name: "Ross Taylor", country: "New Zealand", role: "Batter", style: "Right-hand Bat", team: "RCB", fromYear: 2008, toYear: 2014, price: 1.5, highlight: "1,017 IPL runs • RCB & RR", clues: ["Country: New Zealand • Middle-order Batter", "Played for RCB, RR, DD, and PWI", "1,017 IPL runs"] },
+  { id: 91, name: "Muttiah Muralitharan", country: "Sri Lanka", role: "Bowler", style: "Right-arm Off-Spin", team: "CSK", fromYear: 2008, toYear: 2014, price: 1.5, highlight: "63 IPL wickets • 6.67 economy", clues: ["Country: Sri Lanka • Off-Spin Legend", "Played for CSK, KTK, and RCB", "Won IPL 2010 with CSK"] },
+  { id: 92, name: "Parthiv Patel", country: "India", role: "WK-Batter", style: "Left-hand Bat", team: "CSK", fromYear: 2008, toYear: 2019, price: 1.0, highlight: "2,848 IPL runs • 6 franchises", clues: ["Country: India • Left-hand Keeper", "Played for CSK, MI, and RCB", "2,848 IPL runs"] },
+  { id: 93, name: "Ashish Nehra", country: "India", role: "Bowler", style: "Left-arm Fast", team: "MI", fromYear: 2008, toYear: 2017, price: 1.5, highlight: "106 IPL wickets • 2016 Champion", clues: ["Country: India • Left-arm Seam", "Played for MI, DD, CSK, and SRH", "106 career IPL wickets"] },
+  { id: 94, name: "Amit Mishra", country: "India", role: "Bowler", style: "Right-arm Leg-Spin", team: "DD", fromYear: 2008, toYear: 2024, price: 1.5, highlight: "174 IPL wickets • 3 hat-tricks", clues: ["Country: India • Leg-Spin Bowler", "Only bowler with 3 IPL hat-tricks", "174 career IPL wickets"] },
+  { id: 95, name: "Sohail Tanvir", country: "Pakistan", role: "Bowler", style: "Left-arm Fast", team: "RR", fromYear: 2008, toYear: 2008, price: 1.5, highlight: "Purple Cap 2008 (22 wickets) • 6/14", clues: ["Country: Pakistan • Left-arm Pacer", "Won the inaugural 2008 Purple Cap", "Took 6/14 against CSK in 2008"] },
+  { id: 96, name: "Herschelle Gibbs", country: "South Africa", role: "Batter", style: "Right-hand Bat", team: "DCH", fromYear: 2008, toYear: 2012, price: 1.5, highlight: "IPL 2009 Final match-winner", clues: ["Country: South Africa • Opening Batter", "Played for Deccan Chargers and MI", "886 IPL runs"] },
+  { id: 97, name: "Shoaib Akhtar", country: "Pakistan", role: "Bowler", style: "Right-arm Fast", team: "KKR", fromYear: 2008, toYear: 2008, price: 1.5, highlight: "4/11 vs DD in IPL 2008", clues: ["Country: Pakistan • Rawalpindi Express", "Played for KKR in 2008", "Took 4/11 against Delhi in 2008"] },
+  { id: 98, name: "David Miller", country: "South Africa", role: "Batter", style: "Left-hand Bat", team: "LSG", fromYear: 2012, toYear: 2026, price: 2.0, highlight: "2,924+ IPL runs • 38-ball 100", clues: ["Country: South Africa • Killer Miller", "Played for KXIP, RR, GT, and LSG", "Hit a 38-ball century in 2013"] },
+  { id: 99, name: "Lasith Malinga", country: "Sri Lanka", role: "Bowler", style: "Right-arm Fast", team: "MI", fromYear: 2009, toYear: 2019, price: 2.0, highlight: "170 IPL wickets • 4x MI Champion", clues: ["Country: Sri Lanka • Yorker King", "Took 170 wickets for Mumbai Indians", "Won Purple Cap in 2011"] },
+  { id: 100, name: "Shaun Pollock", country: "South Africa", role: "All-Rounder", style: "Right-arm Fast", team: "MI", fromYear: 2008, toYear: 2008, price: 1.5, highlight: "MI All-Rounder in IPL 2008", clues: ["Country: South Africa • All-Rounder", "Played for Mumbai Indians in 2008", "6.54 economy rate"] }
 ];
 
 export const QUIZ_POOL = PLAYERS.map((p) => ({
