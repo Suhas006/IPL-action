@@ -1,0 +1,77 @@
+import { io } from "socket.io-client";
+
+export const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
+export const socket = io(API_URL, {
+  autoConnect: false,
+  transports: ["websocket", "polling"]
+});
+
+export async function loginUser(username, favoriteTeam = "CSK") {
+  const res = await fetch(`${API_URL}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, favoriteTeam })
+  });
+  return res.json();
+}
+
+export async function createRoom(payload) {
+  const res = await fetch(`${API_URL}/api/rooms`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  return res.json();
+}
+
+export async function findOnlineMatch(payload) {
+  const res = await fetch(`${API_URL}/api/rooms/matchmake`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  return res.json();
+}
+
+export async function fetchRoom(code) {
+  const res = await fetch(`${API_URL}/api/rooms/${encodeURIComponent(code)}`);
+  if (!res.ok) throw new Error("Room not found");
+  return res.json();
+}
+
+export async function fetchSeason(userId = "default") {
+  const res = await fetch(`${API_URL}/api/season/${encodeURIComponent(userId)}`);
+  return res.json();
+}
+
+export async function startNewSeason(userTeam, userId = "default") {
+  const res = await fetch(`${API_URL}/api/season/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId, userTeam })
+  });
+  return res.json();
+}
+
+export async function submitMatchResult(payload) {
+  const res = await fetch(`${API_URL}/api/season/result`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  return res.json();
+}
+
+export async function fetchPredictions() {
+  const res = await fetch(`${API_URL}/api/predictions`);
+  return res.json();
+}
+
+export async function postPrediction(payload) {
+  const res = await fetch(`${API_URL}/api/predictions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  return res.json();
+}

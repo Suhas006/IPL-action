@@ -1,0 +1,29 @@
+const express = require("express");
+const Prediction = require("../models/Prediction");
+
+const router = express.Router();
+
+router.get("/", async (_req, res) => {
+  const list = await Prediction.find().sort({ createdAt: -1 }).limit(30);
+  res.json(list);
+});
+
+router.post("/", async (req, res) => {
+  try {
+    const {
+      friend = "You",
+      fixture = "CSK vs MI",
+      winner,
+      scorer,
+      bowler = "Jasprit Bumrah",
+      mom = "MS Dhoni",
+      margin = "15+ runs"
+    } = req.body;
+    const item = await Prediction.create({ friend, fixture, winner, scorer, bowler, mom, margin });
+    res.status(201).json(item);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+module.exports = router;

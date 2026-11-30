@@ -1,0 +1,92 @@
+import React, { useEffect, useState } from "react";
+import { TEAMS } from "../data/players.js";
+import { fetchSeason, startNewSeason } from "../api/client.js";
+
+export default function PointsTable({ userId = "Guest", userTeam, onChangeTeam }) {
+  const [season, setSeason] = useState(null);
+
+  useEffect(() => {
+    fetchSeason(userId).then(setSeason).catch(() => {});
+  }, [userId, userTeam]);
+
+  async function handleTeamChange(team) {
+    onChangeTeam(team);
+    try {
+      const updated = await startNewSeason(team, userId);
+      setSeason(updated);
+    } catch (e) {}
+  }
+
+  const rows = season?.standings
+    ? Object.values(season.standings).sort((a, b) => (b.pts - a.pts) || (b.nrr - a.nrr))
+    : TEAMS.map((t) => ({ team: t, played: 0, won: 0, lost: 0, nrr: 0, pts: 0 }));
+
+  const playoffs = season?.playoffSemi || {};
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-bold text-white">10-Team IPL Points Table (14 League Matches)</h2>
+            <p className="text-xs text-slate-400">Top 4 qualify for Qualifier 1, Eliminator, Qualifier 2 &amp; Final.</p>
+          </div>
+          <select value={userTeam} onChange={(e) => handleTeamChange(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs">
+            {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
+
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="border-b border-slate-800 text-slate-400 uppercase">
+              <th className="py-2">#</th>
+              <th className="py-2">Team</th>
+              <th className="py-2 text-right">P</th>
+              <th className="py-2 text-right">W</th>
+              <th className="py-2 text-right">L</th>
+              <th className="py-2 text-right">NRR</th>
+              <th className="py-2 text-right">Pts</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-800/60">
+            {rows.map((s, idx) => (
+              <tr key={s.team} className={s.team === userTeam ? "bg-indigo-500/15" : ""}>
+                <td className={`py-2 font-semibold ${idx < 4 ? "text-emerald-400" : "text-slate-500"}`}>{idx + 1}</td>
+                <td className="py-2 font-bold text-white">{s.team} {idx < 4 && <span className="text-[10px] text-emerald-400 ml-1">Q</span>}</td>
+                <td className="py-2 text-right">{s.played}</td>
+                <td className="py-2 text-right">{s.won}</td>
+                <td className="py-2 text-right">{s.lost}</td>
+                <td className="py-2 text-right">{s.nrr >= 0 ? "+" : ""}{Number(s.nrr).toFixed(2)}</td>
+                <td className="py-2 text-right font-bold">{s.pts}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 text-xs">
+        <h3 className="text-sm font-bold uppercase text-amber-300">IPL Playoffs</h3>
+        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+          <div className="text-slate-400">Qualifier 1 (#1 vs #2)</div>
+          <div className="font-semibold text-white mt-0.5">{playoffs.q1 ? playoffs.q1.join(" vs ") : "TBD (After 14 matches)"}</div>
+        </div>
+        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+          <div className="text-slate-400">Eliminator (#3 vs #4)</div>
+          <div className="font-semibold text-white mt-0.5">{playoffs.elim ? playoffs.elim.join(" vs ") : "TBD"}</div>
+        </div>
+        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+          <div className="text-slate-400">Qualifier 2</div>
+          <div className="font-semibold text-white mt-0.5">{playoffs.q2 ? playoffs.q2.join(" vs ") : "TBD"}</div>
+        </div>
+        <div className="bg-slate-950 border border-amber-500/30 rounded-xl p-3">
+          <div className="text-amber-300">IPL Final</div>
+          <div className="font-semibold text-white mt-0.5">{playoffs.finalTeams ? playoffs.finalTeams.filter(Boolean).join(" vs ") : "TBD"}</div>
+        </div>
+        <div className="bg-slate-950 border border-emerald-500/30 rounded-xl p-3">
+          <div className="text-emerald-400">Champion</div>
+          <div className="font-bold text-emerald-300 mt-0.5">{playoffs.champion || "In Progress"}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
