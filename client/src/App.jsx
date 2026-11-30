@@ -124,7 +124,7 @@ export default function App() {
         )}
         {activeTab === "match" && <MatchArena userId={authUser.userId} userTeam={userTeam} mySquad={mySquad} />}
         {activeTab === "table" && <PointsTable userId={authUser.userId} userTeam={userTeam} onChangeTeam={setUserTeam} />}
-        {activeTab === "lineup" && <PlayingXI userTeam={userTeam} />}
+        {activeTab === "lineup" && <PlayingXI userTeam={userTeam} mySquad={mySquad} />}
         {activeTab === "quiz" && <GuessPlayer />}
         {activeTab === "predict" && <Predictions username={authUser.name} userId={authUser.userId} />}
         <AdBanner slotId={import.meta.env.VITE_AD_BOTTOM_SLOT} />
