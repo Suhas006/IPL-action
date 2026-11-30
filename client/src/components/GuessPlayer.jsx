@@ -28,7 +28,11 @@ export default function GuessPlayer() {
       setRoundDone(true);
       setFeedback(`Correct! (+${pts} pts) ${current.name} (${current.country}) — ${current.highlight}`);
     } else {
-      setFeedback("Not quite—reveal another clue or try a suggestion!");
+      setFeedback(
+        clues >= current.clues.length
+          ? "Not quite—try another name or click Give Up / Reveal Answer!"
+          : "Not quite—reveal another clue or try a suggestion!"
+      );
     }
   }
 

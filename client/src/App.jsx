@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { deleteGuestData, fetchSeason, saveCareerProgress, startNewSeason } from "./api/client.js";
-import { getTeamsForYear } from "./data/players.js";
+import { getTeamsForYear, TEAM_FULL_NAMES } from "./data/players.js";
 import LoginPage from "./components/LoginPage.jsx";
 import MatchArena from "./components/MatchArena.jsx";
 import PointsTable from "./components/PointsTable.jsx";
@@ -342,7 +342,7 @@ export default function App() {
                           className="bg-slate-950 hover:bg-indigo-600/20 border border-slate-800 hover:border-indigo-500 rounded-xl p-4 text-center transition cursor-pointer"
                         >
                           <div className="text-base font-extrabold text-white">{t}</div>
-                          <div className="text-[11px] text-slate-400 mt-0.5">IPL {auctionYear}</div>
+                          <div className="text-[11px] text-slate-400 mt-0.5 truncate">{TEAM_FULL_NAMES[t] || `IPL ${auctionYear}`}</div>
                         </button>
                       ))}
                     </div>

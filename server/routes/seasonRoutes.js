@@ -125,8 +125,10 @@ router.post("/progress", async (req, res) => {
 router.post("/result", async (req, res) => {
   try {
     const { userId = "default", opponent, userWon, nrrDelta = 0.2 } = req.body;
-    const season = await Season.findOne({ userId });
-    if (!season) return res.status(404).json({ error: "Season not found" });
+    let season = await Season.findOne({ userId });
+    if (!season) {
+      season = await Season.create(buildFreshSeason(userId));
+    }
 
     const st = season.standings;
     if (season.seasonRound < 14) {

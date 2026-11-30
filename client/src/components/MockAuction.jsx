@@ -86,11 +86,21 @@ export default function MockAuction({
     [allPlayers, yrNum]
   );
 
+const TEAM_ALIASES = {
+  DD: ["DD", "DC"],
+  DC: ["DC", "DD"],
+  KXIP: ["KXIP", "PBKS"],
+  PBKS: ["PBKS", "KXIP"],
+  DCH: ["DCH", "SRH"],
+  SRH: ["SRH", "DCH"]
+};
+
   // Strict era + locked team retention pool
   const retentionPool = useMemo(() => {
     if (maxRetentions === 0) return [];
     if (!lockedTeam) return yearPool;
-    return yearPool.filter((p) => p.team === lockedTeam);
+    const aliases = new Set(TEAM_ALIASES[lockedTeam] || [lockedTeam]);
+    return yearPool.filter((p) => aliases.has(p.team));
   }, [lockedTeam, yearPool, maxRetentions]);
 
   function toggleRetain(id) {

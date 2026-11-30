@@ -6,7 +6,7 @@ import {
   startNewSeason,
   submitMatchResult
 } from "../api/client.js";
-import { BOWLERS, PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
+import { BOWLERS, getTeamsForYear, PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
 import {
   getBaseBattingRating,
   getBaseBowlingRating,
@@ -151,9 +151,21 @@ export default function MatchArena({
 }) {
   const [mode, setMode] = useState("solo"); // "solo" | "private" | "online"
   const activeUserSquad = careerMode && Array.isArray(careerXI) && careerXI.length >= 2 ? careerXI : mySquad;
+  const validImpactPlayer =
+    impactPlayer && !activeUserSquad.some((p) => p.name.toLowerCase() === impactPlayer.name.toLowerCase())
+      ? impactPlayer
+      : null;
   const [impactUsed, setImpactUsed] = useState(false);
+  const [submittingResult, setSubmittingResult] = useState(false);
+
+  // Separate team state for Quick Match Solo, Private Room, and Online All
+  const [quickTeam, setQuickTeam] = useState("CSK");
+  const [quickOpponent, setQuickOpponent] = useState("MI");
 
   // Private QR Room State (strictly isolated from Online All)
+  const [privateYear, setPrivateYear] = useState("2025");
+  const [privateOvers, setPrivateOvers] = useState(5);
+  const [privateHostTeam, setPrivateHostTeam] = useState("CSK");
   const [privateCode, setPrivateCode] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [privateRoom, setPrivateRoom] = useState(null);
@@ -164,6 +176,7 @@ export default function MatchArena({
   const qrRef = useRef(null);
 
   // Online All State (strictly isolated from Private Room)
+  const [onlineTeam, setOnlineTeam] = useState("CSK");
   const [onlineCode, setOnlineCode] = useState("");
   const [onlineRoom, setOnlineRoom] = useState(null);
   const [onlineRole, setOnlineRole] = useState("host");
@@ -212,17 +225,19 @@ export default function MatchArena({
   const [firstInningsBatters, setFirstInningsBatters] = useState([]);
   const [firstInningsBowlers, setFirstInningsBowlers] = useState([]);
 
+  const soloUserTeam = careerMode ? userTeam : quickTeam;
+  const soloOppTeam = careerMode ? soloOpponent : quickOpponent;
   const mySquadNames = activeUserSquad.map((p) => p.name);
   const isUserBatting = (innings === 1 && userBatsFirst) || (innings === 2 && !userBatsFirst);
-  const battingTeam = isUserBatting ? userTeam : soloOpponent;
-  const bowlingTeam = isUserBatting ? soloOpponent : userTeam;
+  const battingTeam = isUserBatting ? soloUserTeam : soloOppTeam;
+  const bowlingTeam = isUserBatting ? soloOppTeam : soloUserTeam;
   const activeBowlersList = isUserBatting
     ? getTeamBowlers(bowlingTeam, [...batters.map((b) => b.name), ...mySquadNames])
     : getTeamBowlers(
         bowlingTeam,
         batters.map((b) => b.name),
-        impactUsed && impactPlayer && !activeUserSquad.some((p) => p.name === impactPlayer.name)
-          ? [...activeUserSquad, impactPlayer]
+        impactUsed && validImpactPlayer
+          ? [...activeUserSquad, validImpactPlayer]
           : activeUserSquad
       );
 
@@ -287,14 +302,14 @@ export default function MatchArena({
   const maxBalls = matchOvers * 6;
   const maxBowlerOvers = matchOvers === 20 ? 4 : 2;
 
-  function configureInnings1Lineup(batsFirst, oppTeam = soloOpponent) {
+  function configureInnings1Lineup(batsFirst, oppTeam = soloOppTeam) {
     const lineup = batsFirst
-      ? getTeamBatters(userTeam, mySquad)
+      ? getTeamBatters(soloUserTeam, activeUserSquad)
       : getTeamBatters(oppTeam, [], mySquadNames);
-    const bowlTeam = batsFirst ? oppTeam : userTeam;
+    const bowlTeam = batsFirst ? oppTeam : soloUserTeam;
     const oppBowlers = batsFirst
       ? getTeamBowlers(bowlTeam, [...lineup.map((b) => b.name), ...mySquadNames])
-      : getTeamBowlers(bowlTeam, lineup.map((b) => b.name), mySquad);
+      : getTeamBowlers(bowlTeam, lineup.map((b) => b.name), activeUserSquad);
     setBatters(lineup.map(withBatterForm));
     setStrikerIdx(0);
     setNonStrikerIdx(1);
@@ -302,7 +317,7 @@ export default function MatchArena({
     setActiveBowlerId(oppBowlers[0]?.id || BOWLERS[0].id);
     setSoloComment(
       batsFirst
-        ? `1st Innings: ${userTeam} batting first—set a big target!`
+        ? `1st Innings: ${soloUserTeam} batting first—set a big target!`
         : `1st Innings: ${oppTeam} batting first—bowl tight!`
     );
   }
@@ -347,8 +362,8 @@ export default function MatchArena({
         const aiChoice = Math.random() < 0.65 ? "bowl" : "bat";
         const batsFirst = aiChoice === "bowl";
         setUserBatsFirst(batsFirst);
-        setTossSummary(`${soloOpponent} won the toss and elected to ${aiChoice} first`);
-        configureInnings1Lineup(batsFirst, soloOpponent);
+        setTossSummary(`${soloOppTeam} won the toss and elected to ${aiChoice} first`);
+        configureInnings1Lineup(batsFirst, soloOppTeam);
         setTossStage("result");
       }
     }, 650);
@@ -357,8 +372,8 @@ export default function MatchArena({
   function handleUserTossChoice(choice) {
     const batsFirst = choice === "bat";
     setUserBatsFirst(batsFirst);
-    setTossSummary(`${userTeam} won the toss and elected to ${choice} first`);
-    configureInnings1Lineup(batsFirst, soloOpponent);
+    setTossSummary(`${soloUserTeam} won the toss and elected to ${choice} first`);
+    configureInnings1Lineup(batsFirst, soloOppTeam);
     setTossStage("done");
   }
 
@@ -597,6 +612,7 @@ export default function MatchArena({
       }
       setSoloComment(resultText);
       if (careerMode) {
+        setSubmittingResult(true);
         submitMatchResult({
           userId,
           opponent: soloOpponent,
@@ -606,7 +622,8 @@ export default function MatchArena({
           .then((updatedSeason) => {
             if (updatedSeason && updatedSeason.standings) setSeason(updatedSeason);
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => setSubmittingResult(false));
       }
     } else {
       setCooldownSec(fastMode ? 1 : 5);
@@ -641,16 +658,16 @@ export default function MatchArena({
   }
 
   function handleUseImpactPlayer() {
-    if (!impactPlayer || impactUsed || soloOver) return;
+    if (!validImpactPlayer || impactUsed || soloOver) return;
     setImpactUsed(true);
     if (isUserBatting && nextIdx < batters.length) {
       setBatters((prev) => {
         const copy = [...prev];
-        copy[copy.length - 1] = withBatterForm(impactPlayer);
+        copy[copy.length - 1] = withBatterForm(validImpactPlayer);
         return copy;
       });
     }
-    setSoloComment(`Impact Player activated: ${impactPlayer.name} enters the match for ${userTeam}!`);
+    setSoloComment(`Impact Player activated: ${validImpactPlayer.name} enters the match for ${soloUserTeam}!`);
   }
 
   async function handleTeamSelect(newTeam) {
@@ -674,16 +691,20 @@ export default function MatchArena({
       setSocketStatus("connecting");
       socket.connect();
     }
-    socket.emit("create_room", { hostName: userTeam || userId, matchOvers: 5 }, (res) => {
-      if (res?.ok && res.room) {
-        setPrivateRole(res.role || "host");
-        setPrivateCode(res.room.code);
-        setPrivateRoom(res.room);
-        setPrivateStatus("Waiting for friend to join...");
-      } else if (res && !res.ok) {
-        setPrivateStatus(res.message || "Could not create room.");
+    socket.emit(
+      "create_room",
+      { hostName: privateHostTeam, hostTeam: privateHostTeam, matchYear: privateYear, matchOvers: privateOvers },
+      (res) => {
+        if (res?.ok && res.room) {
+          setPrivateRole(res.role || "host");
+          setPrivateCode(res.room.code);
+          setPrivateRoom(res.room);
+          setPrivateStatus("Waiting for friend to join...");
+        } else if (res && !res.ok) {
+          setPrivateStatus(res.message || "Could not create room.");
+        }
       }
-    });
+    );
   }
 
   function handleJoinPrivateRoom() {
@@ -728,10 +749,13 @@ export default function MatchArena({
   }
 
   function handleFindOnline() {
-    setOnlineStatus("");
+    setOnlineStatus("Searching for an online opponent...");
     setOnlineSearching(true);
-    socket.connect();
-    socket.emit("find_online_match", { playerName: userTeam || userId, matchOvers: 5 });
+    if (!socket.connected) {
+      setSocketStatus("connecting");
+      socket.connect();
+    }
+    socket.emit("find_online_match", { playerName: onlineTeam, team: onlineTeam, matchOvers: 5 });
   }
 
   function handleCancelOrLeaveOnline() {
@@ -812,25 +836,48 @@ export default function MatchArena({
       : null;
 
     if (tossStatus !== "done") {
-      const canCallToss = roomObj.status === "active" && role === "host";
+      const needsGuestTeam = !isOnline && roomObj.status === "active" && !roomObj.guestTeam;
+      const canCallToss = roomObj.status === "active" && !needsGuestTeam && role === "host";
+      const validGuestTeams = getTeamsForYear(roomObj.matchYear || "2025").filter((t) => t !== roomObj.hostTeam);
       return (
         <div className="bg-slate-950 border border-indigo-500/40 rounded-xl p-5 text-center space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
             <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">
-              {isOnline ? "Online Coin Toss" : "Private Room Coin Toss"} • {roomObj.hostName} vs {roomObj.guestName}
+              {isOnline ? "Online Coin Toss" : `Private Room (IPL ${roomObj.matchYear || "2025"})`} • {roomObj.hostTeam || roomObj.hostName} vs {roomObj.guestTeam || roomObj.guestName}
             </div>
             {isOnline && (
               <span className="text-[11px] font-semibold text-amber-300">Toss Timer: {onlineTossTimer}s</span>
             )}
           </div>
 
-          {tossStatus === "pending" && (
+          {needsGuestTeam ? (
+            role === "guest" ? (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-300">
+                  Pick your team for IPL {roomObj.matchYear || "2025"} ({roomObj.hostTeam} is taken by Host):
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {validGuestTeams.map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => socket.emit("select_guest_team", { code: roomObj.code, team: t })}
+                      className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-amber-300">Friend joined! Waiting for friend to pick their team...</p>
+            )
+          ) : tossStatus === "pending" && (
             role === "host" ? (
               <div className="space-y-3">
                 <p className="text-xs text-slate-300">
                   {roomObj.status === "waiting"
                     ? "Waiting for friend to join before calling the toss..."
-                    : "Both players connected! Call Heads or Tails:"}
+                    : "Both players ready! Call Heads or Tails:"}
                 </p>
                 <div className="flex justify-center gap-3">
                   <button
@@ -970,21 +1017,14 @@ export default function MatchArena({
         )}
 
         <div className="flex items-center gap-2">
-          {careerMode || teamLocked ? (
+          {careerMode ? (
             <span className="text-xs font-bold bg-slate-950 border border-emerald-500/40 text-emerald-300 px-3 py-1.5 rounded-lg">
               Your Team: {userTeam} 🔒
             </span>
-          ) : (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">Your Team:</span>
-              <select
-                value={userTeam}
-                onChange={(e) => handleTeamSelect(e.target.value)}
-                className="bg-slate-950 border border-indigo-500/60 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white"
-              >
-                {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </div>
+          ) : mode === "solo" && (
+            <span className="text-xs font-bold bg-slate-950 border border-indigo-500/40 text-indigo-300 px-3 py-1.5 rounded-lg">
+              {quickTeam} vs {quickOpponent}
+            </span>
           )}
         </div>
       </div>
@@ -994,14 +1034,42 @@ export default function MatchArena({
           <div className="flex flex-wrap items-center justify-between gap-2 text-left border-b border-slate-800 pb-3">
             <div>
               <div className="text-xs font-bold uppercase tracking-wider text-indigo-400">
-                {careerMode && nextMatchInfo ? nextMatchInfo.label : `Quick Match — ${userTeam} vs ${soloOpponent}`}
+                {careerMode && nextMatchInfo ? nextMatchInfo.label : `Quick Match — ${soloUserTeam} vs ${soloOppTeam}`}
               </div>
-              <div className="text-base font-extrabold text-white">{userTeam} vs {soloOpponent}</div>
+              <div className="text-base font-extrabold text-white">{soloUserTeam} vs {soloOppTeam}</div>
             </div>
-            <select value={matchOvers} onChange={(e) => setMatchOvers(Number(e.target.value))} className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs">
-              <option value={5}>5 Overs</option>
-              <option value={20}>20 Overs</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              {!careerMode && (
+                <>
+                  <select
+                    value={quickTeam}
+                    disabled={tossStage !== "call"}
+                    onChange={(e) => {
+                      const t = e.target.value;
+                      setQuickTeam(t);
+                      if (t === quickOpponent) setQuickOpponent(TEAMS.find((x) => x !== t) || "MI");
+                    }}
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs disabled:opacity-60"
+                  >
+                    {TEAMS.map((t) => <option key={t} value={t}>You: {t}</option>)}
+                  </select>
+                  <select
+                    value={quickOpponent}
+                    disabled={tossStage !== "call"}
+                    onChange={(e) => setQuickOpponent(e.target.value)}
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs disabled:opacity-60"
+                  >
+                    {TEAMS.filter((t) => t !== quickTeam).map((t) => (
+                      <option key={t} value={t}>Opp: {t}</option>
+                    ))}
+                  </select>
+                </>
+              )}
+              <select value={matchOvers} onChange={(e) => setMatchOvers(Number(e.target.value))} className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs">
+                <option value={5}>5 Overs</option>
+                <option value={20}>20 Overs</option>
+              </select>
+            </div>
           </div>
 
           {tossStage === "call" && (
@@ -1087,7 +1155,11 @@ export default function MatchArena({
                 )}
               </div>
 
-              {userStanding && (
+              {careerMode && (submittingResult ? (
+                <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-xs text-indigo-300 font-semibold">
+                  Updating Points Table...
+                </div>
+              ) : userStanding && (
                 <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1.5 text-xs">
                   <div className="font-bold text-indigo-300">
                     {userTeam} is now #{userRankIdx + 1} • {userStanding.pts} PTS • {userStanding.nrr >= 0 ? "+" : ""}{Number(userStanding.nrr).toFixed(2)} NRR ({userStanding.played}P, {userStanding.won}W, {userStanding.lost}L)
@@ -1105,7 +1177,7 @@ export default function MatchArena({
                     </div>
                   )}
                 </div>
-              )}
+              ))}
 
               {seasonChampion && (
                 <div className="bg-amber-950/50 border border-amber-400/60 rounded-xl p-4 text-center space-y-2">
@@ -1265,13 +1337,13 @@ export default function MatchArena({
               >
                 {fastMode ? "Fast Mode (1s): ON" : "Fast Mode (1s): OFF (5s)"}
               </button>
-              {impactPlayer && !impactUsed && (
+              {validImpactPlayer && !impactUsed && (
                 <button
                   type="button"
                   onClick={handleUseImpactPlayer}
                   className="px-3 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer"
                 >
-                  Use Impact Player: {impactPlayer.name}
+                  Use Impact Player: {validImpactPlayer.name}
                 </button>
               )}
               {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Next ball in {cooldownSec}s...</span>}
@@ -1346,14 +1418,49 @@ export default function MatchArena({
           <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-950 border border-slate-800 rounded-xl p-4">
             <div className="space-y-2.5 w-full sm:w-auto">
               {!privateRoom ? (
-                <div className="flex flex-wrap gap-2">
-                  <button onClick={handleCreatePrivateRoom} className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
-                    Create Private Room
-                  </button>
-                  <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="IPL-XXXX" className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs uppercase w-28" />
-                  <button onClick={handleJoinPrivateRoom} className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
-                    Join
-                  </button>
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={privateYear}
+                      onChange={(e) => {
+                        const yr = e.target.value;
+                        setPrivateYear(yr);
+                        const valid = getTeamsForYear(yr);
+                        if (!valid.includes(privateHostTeam)) setPrivateHostTeam(valid[0]);
+                      }}
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
+                    >
+                      {Array.from({ length: 2026 - 2008 + 1 }, (_, i) => String(2026 - i)).map((yr) => (
+                        <option key={yr} value={yr}>IPL {yr}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={privateHostTeam}
+                      onChange={(e) => setPrivateHostTeam(e.target.value)}
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
+                    >
+                      {getTeamsForYear(privateYear).map((t) => (
+                        <option key={t} value={t}>Host: {t}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={privateOvers}
+                      onChange={(e) => setPrivateOvers(Number(e.target.value))}
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
+                    >
+                      <option value={5}>5 Overs</option>
+                      <option value={20}>20 Overs</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={handleCreatePrivateRoom} className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
+                      Create Private Room
+                    </button>
+                    <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="IPL-XXXX" className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs uppercase w-28" />
+                    <button onClick={handleJoinPrivateRoom} className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
+                      Join
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -1396,9 +1503,18 @@ export default function MatchArena({
           <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-4">
             <div className="flex flex-wrap items-center gap-2">
               {!onlineSearching && !onlineRoom && (
-                <button onClick={handleFindOnline} className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">
-                  Find Online Match
-                </button>
+                <>
+                  <select
+                    value={onlineTeam}
+                    onChange={(e) => setOnlineTeam(e.target.value)}
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-semibold"
+                  >
+                    {TEAMS.map((t) => <option key={t} value={t}>Team: {t} (2025/26)</option>)}
+                  </select>
+                  <button onClick={handleFindOnline} className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">
+                    Find Online Match
+                  </button>
+                </>
               )}
               {(onlineSearching || onlineRoom) && (
                 <button onClick={handleCancelOrLeaveOnline} className="bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">

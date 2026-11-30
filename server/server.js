@@ -70,7 +70,7 @@ function purgeQueue(excludeSocketId = null) {
 }
 
 io.on("connection", (socket) => {
-  socket.on("create_room", async ({ hostName = "Player 1", matchOvers = 5 } = {}, ack) => {
+  socket.on("create_room", async ({ hostName = "Player 1", hostTeam = "CSK", matchYear = "2025", matchOvers = 5 } = {}, ack) => {
     try {
       const code = makeRoomCode();
       const initial = createInningsState();
@@ -78,8 +78,11 @@ io.on("connection", (socket) => {
         code,
         isPublic: false,
         status: "waiting",
-        hostName,
+        hostName: hostTeam || hostName,
         guestName: "Waiting for friend...",
+        matchYear: String(matchYear || "2025"),
+        hostTeam: hostTeam || hostName,
+        guestTeam: "",
         matchOvers,
         ...initial
       });
@@ -125,7 +128,7 @@ io.on("connection", (socket) => {
         if (!isHostJoiningOwn && room.status === "waiting" && !room.isPublic) {
           room.guestName = String(playerName || "Friend").trim() || "Friend";
           room.status = "active";
-          room.commentary = `${room.guestName} joined! ${room.hostName} can call the toss.`;
+          room.commentary = `${room.guestName} joined! Pick a team to begin the toss.`;
           await room.save();
           joinedRole = "guest";
           socketMeta.set(socket.id, { code: cleanCode, role: "guest", isPublic: false });
@@ -143,8 +146,21 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("find_online_match", async ({ playerName = "Online Player", matchOvers = 5 } = {}) => {
+  socket.on("select_guest_team", async ({ code, team } = {}) => {
+    const cleanCode = String(code || "").toUpperCase();
+    const room = await Room.findOne({ code: cleanCode });
+    if (!room || !team || team === room.hostTeam) return;
+    room.guestTeam = String(team);
+    room.guestName = String(team);
+    room.commentary = `${room.guestName} joined! ${room.hostTeam || room.hostName} can call Heads or Tails.`;
+    await room.save();
+    io.to(cleanCode).emit("room_update", room);
+    io.to(cleanCode).emit("room_state", room);
+  });
+
+  socket.on("find_online_match", async ({ playerName = "Online Player", team = "", matchOvers = 5 } = {}) => {
     try {
+      const displayTeam = team || playerName;
       purgeQueue(socket.id);
       if (onlineQueue.length > 0) {
         const opp = onlineQueue.shift();
@@ -156,8 +172,11 @@ io.on("connection", (socket) => {
             code,
             isPublic: true,
             status: "active",
+            matchYear: "2025",
+            hostTeam: opp.team || opp.playerName,
+            guestTeam: displayTeam,
             hostName: opp.playerName,
-            guestName: playerName,
+            guestName: displayTeam,
             matchOvers: opp.matchOvers || matchOvers,
             commentary: `Matched! ${opp.playerName} can call Heads or Tails.`,
             ...initial
@@ -176,7 +195,8 @@ io.on("connection", (socket) => {
 
       onlineQueue.push({
         socketId: socket.id,
-        playerName,
+        playerName: displayTeam,
+        team: displayTeam,
         matchOvers,
         joinedAt: Date.now()
       });
@@ -194,6 +214,7 @@ io.on("connection", (socket) => {
     const cleanCode = String(code || "").toUpperCase();
     const room = await Room.findOne({ code: cleanCode });
     if (!room || room.status !== "active" || room.tossStatus !== "pending") return;
+    if (!room.isPublic && !room.guestTeam) return;
     const cleanCall = call === "Tails" ? "Tails" : "Heads";
     const coin = Math.random() < 0.5 ? "Heads" : "Tails";
     const winnerRole = coin === cleanCall ? "host" : "guest";

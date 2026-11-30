@@ -1,6 +1,26 @@
 export const TEAMS = ["CSK", "MI", "RCB", "KKR", "SRH", "RR", "DC", "PBKS", "GT", "LSG"];
 export const RETENTION_SLABS = [18, 14, 11, 18, 14, 4];
 
+export const TEAM_FULL_NAMES = {
+  CSK: "Chennai Super Kings",
+  MI: "Mumbai Indians",
+  RCB: "Royal Challengers Bengaluru",
+  KKR: "Kolkata Knight Riders",
+  SRH: "Sunrisers Hyderabad",
+  RR: "Rajasthan Royals",
+  DC: "Delhi Capitals",
+  DD: "Delhi Daredevils",
+  PBKS: "Punjab Kings",
+  KXIP: "Kings XI Punjab",
+  DCH: "Deccan Chargers",
+  PWI: "Pune Warriors India",
+  KTK: "Kochi Tuskers Kerala",
+  RPS: "Rising Pune Supergiant",
+  GL: "Gujarat Lions",
+  GT: "Gujarat Titans",
+  LSG: "Lucknow Super Giants"
+};
+
 export function getTeamsForYear(year) {
   const y = Number(year);
   if (y <= 2010) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "DCH"];
@@ -243,6 +263,74 @@ export const TEAM_ROSTERS = {
       { id: "dch-3", name: "Dale Steyn", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
       { id: "dch-4", name: "Chaminda Vaas", style: "Left-arm Swing", armStyle: "LAP", role: "Bowler" },
       { id: "dch-5", name: "Fidel Edwards", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" }
+    ]
+  },
+  PWI: {
+    batters: [
+      { name: "Sourav Ganguly", role: "Batter" },
+      { name: "Robin Uthappa", role: "WK-Batter" },
+      { name: "Yuvraj Singh", role: "All-Rounder" },
+      { name: "Aaron Finch", role: "Batter" },
+      { name: "Angelo Mathews", role: "All-Rounder" },
+      { name: "Steven Smith", role: "Batter" }
+    ],
+    bowlers: [
+      { id: "pwi-1", name: "Bhuvneshwar Kumar", style: "Right-arm Swing", armStyle: "RAP", role: "Bowler" },
+      { id: "pwi-2", name: "Ashok Dinda", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "pwi-3", name: "Rahul Sharma", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "Bowler" },
+      { id: "pwi-4", name: "Murali Kartik", style: "Left-arm Spin", armStyle: "LAS", role: "Bowler" },
+      { id: "pwi-5", name: "Mitchell Marsh", style: "Right-arm Fast", armStyle: "RAP", role: "All-Rounder" }
+    ]
+  },
+  KTK: {
+    batters: [
+      { name: "Brendon McCullum", role: "WK-Batter" },
+      { name: "Mahela Jayawardene", role: "Batter" },
+      { name: "Parthiv Patel", role: "WK-Batter" },
+      { name: "Brad Hodge", role: "Batter" },
+      { name: "VVS Laxman", role: "Batter" },
+      { name: "Ravindra Jadeja", role: "All-Rounder" }
+    ],
+    bowlers: [
+      { id: "ktk-1", name: "S Sreesanth", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "ktk-2", name: "RP Singh", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
+      { id: "ktk-3", name: "Muttiah Muralitharan", style: "Right-arm Off-Spin", armStyle: "ROS", role: "Bowler" },
+      { id: "ktk-4", name: "R Vinay Kumar", style: "Right-arm Medium", armStyle: "RAP", role: "Bowler" },
+      { id: "ktk-5", name: "Ramesh Powar", style: "Right-arm Off-Spin", armStyle: "ROS", role: "Bowler" }
+    ]
+  },
+  RPS: {
+    batters: [
+      { name: "Ajinkya Rahane", role: "Batter" },
+      { name: "Faf du Plessis", role: "Batter" },
+      { name: "Steven Smith", role: "Batter" },
+      { name: "MS Dhoni", role: "WK-Batter" },
+      { name: "Ben Stokes", role: "All-Rounder" },
+      { name: "Manoj Tiwary", role: "Batter" }
+    ],
+    bowlers: [
+      { id: "rps-1", name: "Imran Tahir", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "Bowler" },
+      { id: "rps-2", name: "Jaydev Unadkat", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
+      { id: "rps-3", name: "Shardul Thakur", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
+      { id: "rps-4", name: "Ravichandran Ashwin", style: "Right-arm Off-Spin", armStyle: "ROS", role: "All-Rounder" },
+      { id: "rps-5", name: "Adam Zampa", style: "Right-arm Leg-Spin", armStyle: "RLS", role: "Bowler" }
+    ]
+  },
+  GL: {
+    batters: [
+      { name: "Brendon McCullum", role: "WK-Batter" },
+      { name: "Aaron Finch", role: "Batter" },
+      { name: "Suresh Raina", role: "Batter" },
+      { name: "Dinesh Karthik", role: "WK-Batter" },
+      { name: "Ravindra Jadeja", role: "All-Rounder" },
+      { name: "Dwayne Smith", role: "All-Rounder" }
+    ],
+    bowlers: [
+      { id: "gl-1", name: "Praveen Kumar", style: "Right-arm Swing", armStyle: "RAP", role: "Bowler" },
+      { id: "gl-2", name: "Dhawal Kulkarni", style: "Right-arm Seam", armStyle: "RAP", role: "Bowler" },
+      { id: "gl-3", name: "Dwayne Bravo", style: "Right-arm Medium", armStyle: "RAP", role: "All-Rounder" },
+      { id: "gl-4", name: "James Faulkner", style: "Left-arm Fast", armStyle: "LAP", role: "All-Rounder" },
+      { id: "gl-5", name: "Shivil Kaushik", style: "Left-arm Chinaman", armStyle: "LAS", role: "Bowler" }
     ]
   }
 };
