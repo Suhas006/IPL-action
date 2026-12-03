@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { getPlayerTeamForYear, getTeamsForYear, OFFICIAL_2025_RETENTIONS, PLAYERS, RETENTION_SLABS } from "../data/players.js";
+import { getPlayerTeamForYear, getTeamsForYear, OFFICIAL_2025_RETENTIONS, PLAYERS, RETENTION_SLABS, TEAM_ROSTERS } from "../data/players.js";
 import { API_URL } from "../api/client.js";
 
 const AI_TEAMS = ["CSK", "MI", "RCB", "KKR", "SRH", "RR"];
@@ -115,11 +115,16 @@ export default function MockAuction({
       return officialNames.map((name, idx) => {
         const existing = byName.get(name.toLowerCase());
         if (existing) return { ...existing, team: lockedTeam };
+        const rosterInfo =
+          (TEAM_ROSTERS[lockedTeam]?.batters || []).find((b) => b.name.toLowerCase() === name.toLowerCase()) ||
+          (TEAM_ROSTERS[lockedTeam]?.bowlers || []).find((bw) => bw.name.toLowerCase() === name.toLowerCase());
+        const bowlerFallback = ["Matheesha Pathirana", "Yash Dayal", "Kuldeep Yadav", "Harshit Rana", "Ravi Bishnoi", "Mayank Yadav", "Mohsin Khan", "Sandeep Sharma"].includes(name);
         return {
           id: `ret-2025-${lockedTeam}-${idx}`,
           name,
           team: lockedTeam,
-          role: "Batter",
+          role: rosterInfo?.role || (bowlerFallback ? "Bowler" : "Batter"),
+          style: rosterInfo?.style || "",
           country: ["Matheesha Pathirana", "Shimron Hetmyer", "Pat Cummins", "Heinrich Klaasen", "Travis Head", "Rashid Khan", "Tristan Stubbs", "Sunil Narine", "Andre Russell", "Nicholas Pooran"].includes(name) ? "Overseas" : "India",
           fromYear: 2022,
           toYear: 2026,

@@ -239,7 +239,7 @@ export default function MatchArena({
 }) {
   const matchYearNum = careerMode ? Number(auctionYear || 2025) : 2025;
   const [mode, setMode] = useState("solo"); // "solo" | "private" | "online"
-  const activeUserSquad = careerMode && Array.isArray(careerXI) && careerXI.length >= 2 ? careerXI : mySquad;
+  const activeUserSquad = careerMode && Array.isArray(careerXI) && careerXI.length >= 2 ? careerXI : (careerMode ? mySquad : []);
   const validImpactPlayer =
     impactPlayer && !activeUserSquad.some((p) => p.name.toLowerCase() === impactPlayer.name.toLowerCase())
       ? impactPlayer
@@ -317,7 +317,7 @@ export default function MatchArena({
   const [wickets, setWickets] = useState(0);
   const [balls, setBalls] = useState(0);
   const [batters, setBatters] = useState(() =>
-    getTeamBatters(userTeam, mySquad).map(withBatterForm)
+    getTeamBatters(careerMode ? userTeam : "CSK", careerMode ? mySquad : []).map(withBatterForm)
   );
   const [strikerIdx, setStrikerIdx] = useState(0);
   const [nonStrikerIdx, setNonStrikerIdx] = useState(1);
@@ -328,6 +328,7 @@ export default function MatchArena({
   const [lastOverBowlerId, setLastOverBowlerId] = useState(null);
   const [soloComment, setSoloComment] = useState("1st Innings: Play your opening ball!");
   const [soloOver, setSoloOver] = useState(false);
+  const [completedMatchTeams, setCompletedMatchTeams] = useState(null);
   const [isSuperOver, setIsSuperOver] = useState(false);
   const [tiedMainScore, setTiedMainScore] = useState(null);
   const [cooldownSec, setCooldownSec] = useState(0);
@@ -345,20 +346,24 @@ export default function MatchArena({
 
   const soloUserTeam = careerMode ? userTeam : quickTeam;
   const soloOppTeam = careerMode ? (liveNextMatchInfo?.opponent || soloOpponent) : quickOpponent;
-  const mySquadNames = Array.from(
-    new Set(
-      [
-        ...(Array.isArray(mySquad) ? mySquad : []),
-        ...(Array.isArray(activeUserSquad) ? activeUserSquad : []),
-        ...(impactPlayer ? [impactPlayer] : [])
-      ]
-        .map((p) => p?.name)
-        .filter(Boolean)
-    )
-  );
+  const displayUserTeam = soloOver && completedMatchTeams ? completedMatchTeams.user : soloUserTeam;
+  const displayOppTeam = soloOver && completedMatchTeams ? completedMatchTeams.opp : soloOppTeam;
+  const mySquadNames = careerMode
+    ? Array.from(
+        new Set(
+          [
+            ...(Array.isArray(mySquad) ? mySquad : []),
+            ...(Array.isArray(activeUserSquad) ? activeUserSquad : []),
+            ...(impactPlayer ? [impactPlayer] : [])
+          ]
+            .map((p) => p?.name)
+            .filter(Boolean)
+        )
+      )
+    : [];
   const isUserBatting = (innings === 1 && userBatsFirst) || (innings === 2 && !userBatsFirst);
-  const battingTeam = isUserBatting ? soloUserTeam : soloOppTeam;
-  const bowlingTeam = isUserBatting ? soloOppTeam : soloUserTeam;
+  const battingTeam = isUserBatting ? displayUserTeam : displayOppTeam;
+  const bowlingTeam = isUserBatting ? displayOppTeam : displayUserTeam;
   const activeBowlersList = isUserBatting
     ? getTeamBowlers(bowlingTeam, [...batters.map((b) => b.name), ...mySquadNames], [], matchYearNum)
     : getTeamBowlers(
@@ -380,9 +385,9 @@ export default function MatchArena({
 
   useEffect(() => {
     if (innings === 1 && balls === 0 && !soloOver && tossStage === "call") {
-      setBatters(getTeamBatters(userTeam, mySquad).map(withBatterForm));
+      setBatters(getTeamBatters(soloUserTeam, activeUserSquad, [], matchYearNum).map(withBatterForm));
     }
-  }, [userTeam, mySquad, innings, balls, soloOver, tossStage]);
+  }, [soloUserTeam, careerMode, mySquad, careerXI, innings, balls, soloOver, tossStage, matchYearNum]);
 
   useEffect(() => {
     if (soloOver || cooldownSec <= 0) return;
@@ -464,7 +469,7 @@ export default function MatchArena({
     setRuns(0);
     setWickets(0);
     setBalls(0);
-    setBatters(getTeamBatters(userTeam, mySquad).map(withBatterForm));
+    setBatters(getTeamBatters(soloUserTeam, activeUserSquad, [], matchYearNum).map(withBatterForm));
     setStrikerIdx(0);
     setNonStrikerIdx(1);
     setNextIdx(2);
@@ -475,6 +480,7 @@ export default function MatchArena({
     setFirstInningsBatters([]);
     setFirstInningsBowlers([]);
     setSoloOver(false);
+    setCompletedMatchTeams(null);
     setIsSuperOver(false);
     setTiedMainScore(null);
     setCooldownSec(0);
@@ -830,6 +836,7 @@ export default function MatchArena({
       let userWon = userBatsFirst ? !chasedSuccessfully : chasedSuccessfully;
       const wktsRemaining = Math.max(1, nextBatters.length - 1 - nextWkts);
       setCooldownSec(0);
+      setCompletedMatchTeams({ user: soloUserTeam, opp: soloOppTeam });
       setSoloOver(true);
 
       let resultText = "";
@@ -1034,6 +1041,7 @@ export default function MatchArena({
         lastText = `1st Innings ended at ${curFirstScore}/${curFirstWickets}! Target: ${curTarget}`;
       } else if (matchEndedNow) {
         finished = true;
+        setCompletedMatchTeams({ user: soloUserTeam, opp: soloOppTeam });
         const chased = curRuns >= curTarget;
         let userWon = userBatsFirst ? !chased : chased;
         const wktsRem = Math.max(1, curBatters.length - 1 - curWkts);
@@ -1257,8 +1265,8 @@ export default function MatchArena({
       )
     : null;
 
-  const inn1TeamLabel = userBatsFirst ? userTeam : soloOpponent;
-  const inn2TeamLabel = userBatsFirst ? soloOpponent : userTeam;
+  const inn1TeamLabel = userBatsFirst ? displayUserTeam : displayOppTeam;
+  const inn2TeamLabel = userBatsFirst ? displayOppTeam : displayUserTeam;
 
   const currentStriker = batters[strikerIdx] || {};
   const strikerScouting = getBatterScouting(currentStriker);
@@ -1763,7 +1771,7 @@ export default function MatchArena({
           {tossStage === "choose" && (
             <div className="space-y-3 py-2">
               <div className="text-sm font-bold text-emerald-400">
-                It&apos;s {coinResult}! {userTeam} won the toss!
+                It&apos;s {coinResult}! {soloUserTeam} won the toss!
               </div>
               <p className="text-xs text-slate-300">Choose whether to bat or bowl first:</p>
               <div className="flex justify-center gap-3">
@@ -1895,7 +1903,7 @@ export default function MatchArena({
           <div className="flex flex-wrap justify-between items-center gap-3 bg-slate-950 border border-slate-800 rounded-xl p-4">
             <div className="min-w-0 space-y-0.5">
               <div className="text-xs font-semibold text-indigo-300">
-                {battingTeam} Batting {innings === 2 ? `(Chasing ${target})` : ""} • {userTeam} vs {soloOpponent}
+                {battingTeam} Batting {innings === 2 ? `(Chasing ${target})` : ""} • {displayUserTeam} vs {displayOppTeam}
               </div>
               {tossSummary && (
                 <div className="text-[11px] text-amber-300/90">Toss: {tossSummary}</div>

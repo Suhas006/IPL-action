@@ -169,9 +169,12 @@ router.post("/result", async (req, res) => {
         };
         if (!top4.includes(season.userTeam)) {
           const q1W = season.playoffSemi.q1[Math.random() < 0.5 ? 0 : 1];
+          const q1L = q1W === season.playoffSemi.q1[0] ? season.playoffSemi.q1[1] : season.playoffSemi.q1[0];
           const elimW = season.playoffSemi.elim[Math.random() < 0.5 ? 0 : 1];
-          season.playoffSemi.finalTeams = [q1W, elimW];
-          season.playoffSemi.champion = Math.random() < 0.5 ? q1W : elimW;
+          season.playoffSemi.q2 = [q1L, elimW];
+          const q2W = season.playoffSemi.q2[Math.random() < 0.5 ? 0 : 1];
+          season.playoffSemi.finalTeams = [q1W, q2W];
+          season.playoffSemi.champion = Math.random() < 0.5 ? q1W : q2W;
           season.seasonRound = 17;
         }
       }
@@ -200,8 +203,11 @@ router.post("/result", async (req, res) => {
           season.playoffSemi.finalTeams = [q1Winner, null];
           season.seasonRound = 15;
         } else {
-          season.playoffSemi.finalTeams = [q1Winner, q1Loser];
-          season.playoffSemi.champion = q1Winner;
+          const elimOpp = season.userTeam === season.playoffSemi.elim[0] ? season.playoffSemi.elim[1] : season.playoffSemi.elim[0];
+          season.playoffSemi.q2 = [q1Loser, elimOpp];
+          const q2Winner = season.playoffSemi.q2[Math.random() < 0.5 ? 0 : 1];
+          season.playoffSemi.finalTeams = [q1Winner, q2Winner];
+          season.playoffSemi.champion = Math.random() < 0.5 ? q1Winner : q2Winner;
           season.seasonRound = 17; // Eliminated
         }
       }
@@ -283,9 +289,12 @@ router.post("/simulate-league", async (req, res) => {
       };
       if (!top4.includes(season.userTeam)) {
         const q1W = season.playoffSemi.q1[Math.random() < 0.5 ? 0 : 1];
+        const q1L = q1W === season.playoffSemi.q1[0] ? season.playoffSemi.q1[1] : season.playoffSemi.q1[0];
         const elimW = season.playoffSemi.elim[Math.random() < 0.5 ? 0 : 1];
-        season.playoffSemi.finalTeams = [q1W, elimW];
-        season.playoffSemi.champion = Math.random() < 0.5 ? q1W : elimW;
+        season.playoffSemi.q2 = [q1L, elimW];
+        const q2W = season.playoffSemi.q2[Math.random() < 0.5 ? 0 : 1];
+        season.playoffSemi.finalTeams = [q1W, q2W];
+        season.playoffSemi.champion = Math.random() < 0.5 ? q1W : q2W;
         season.seasonRound = 17;
       }
     }
