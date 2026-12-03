@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
+import { getPlayerTeamForYear, PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
 
 const OVERSEAS_ROSTER_NAMES = new Set([
   "Devon Conway",
@@ -32,14 +32,14 @@ function roleBadge(role) {
   return "BAT";
 }
 
-function getFranchisePool(team) {
-  const fromPlayers = PLAYERS.filter((p) => p.team === team);
-  const byName = new Map(fromPlayers.map((p) => [p.name.toLowerCase(), p]));
+function getFranchisePool(team, yrNum = 2025) {
+  const fromPlayers = PLAYERS.filter((p) => getPlayerTeamForYear(p, yrNum) === team);
+  const byName = new Map(fromPlayers.map((p) => [p.name.toLowerCase(), { ...p, team }]));
   const roster = TEAM_ROSTERS[team];
   if (roster) {
     [...roster.batters, ...roster.bowlers].forEach((rp, idx) => {
       const key = rp.name.toLowerCase();
-      if (!byName.has(key)) {
+      if (!byName.has(key) && getPlayerTeamForYear({ name: rp.name, team }, yrNum) === team) {
         byName.set(key, {
           id: `${team}-${idx}-${rp.name.replace(/\s+/g, "-")}`,
           name: rp.name,
@@ -80,7 +80,7 @@ export default function PlayingXI({
   // Career mode local XI state seeded from saved career progress
   const visiblePlayers = useMemo(() => {
     if (careerMode) {
-      const source = hasAuctionSquad ? mySquad : getFranchisePool(userTeam);
+      const source = hasAuctionSquad ? mySquad : getFranchisePool(userTeam, Number(auctionYear || 2025));
       return source.map((p, idx) => ({
         ...p,
         id: String(p.id || `car-${idx}-${p.name}`)
@@ -92,8 +92,8 @@ export default function PlayingXI({
         id: String(p.id || `auc-${idx}-${p.name}`)
       }));
     }
-    return getFranchisePool(team).map((p) => ({ ...p, id: String(p.id) }));
-  }, [careerMode, team, hasAuctionSquad, mySquad, userTeam]);
+    return getFranchisePool(team, Number(auctionYear || 2025)).map((p) => ({ ...p, id: String(p.id) }));
+  }, [careerMode, team, hasAuctionSquad, mySquad, userTeam, auctionYear]);
 
   const [careerLineupIds, setCareerLineupIds] = useState(() => {
     if (Array.isArray(initialXI) && initialXI.length > 0) {

@@ -265,12 +265,19 @@ io.on("connection", (socket) => {
     const cleanCode = String(code || "").trim().toUpperCase();
     const room = await Room.findOne({ code: cleanCode });
     if (!room || !Array.isArray(squad)) return;
+    const otherNames = new Set(
+      (role === "host" ? room.guestXI || [] : room.hostXI || [])
+        .map((p) => String(p?.name || "").trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const deduped = squad.filter((p) => !otherNames.has(String(p?.name || "").trim().toLowerCase()));
+    const finalSquad = deduped.length >= 11 ? deduped : squad;
     if (role === "host") {
-      room.hostXI = squad;
+      room.hostXI = finalSquad;
       room.hostReady = true;
       room.markModified("hostXI");
     } else {
-      room.guestXI = squad;
+      room.guestXI = finalSquad;
       room.guestReady = true;
       room.markModified("guestXI");
     }
@@ -302,6 +309,19 @@ io.on("connection", (socket) => {
       room.markModified("guestImpact");
     }
     if (room.hostReady && room.guestReady) {
+      // Deduplicate hostXI and guestXI so the same player never appears on both teams
+      const hostSet = new Set((room.hostXI || []).map((p) => String(p?.name || "").trim().toLowerCase()).filter(Boolean));
+      const filteredGuest = (room.guestXI || []).filter(
+        (p) => !hostSet.has(String(p?.name || "").trim().toLowerCase())
+      );
+      if (filteredGuest.length >= 2 && filteredGuest.length !== (room.guestXI || []).length) {
+        room.guestXI = filteredGuest;
+        room.markModified("guestXI");
+      }
+      if (room.hostImpact?.name && room.guestImpact?.name && room.hostImpact.name.toLowerCase() === room.guestImpact.name.toLowerCase()) {
+        room.guestImpact = null;
+        room.markModified("guestImpact");
+      }
       room.setupPhase = "toss";
       room.tossStatus = "pending";
       room.commentary = `Both Playing XIs locked! ${room.hostTeam || room.hostName} can call Heads or Tails.`;

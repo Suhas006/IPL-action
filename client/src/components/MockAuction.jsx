@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { getTeamsForYear, PLAYERS, RETENTION_SLABS } from "../data/players.js";
+import { getPlayerTeamForYear, getTeamsForYear, OFFICIAL_2025_RETENTIONS, PLAYERS, RETENTION_SLABS } from "../data/players.js";
 import { API_URL } from "../api/client.js";
 
 const AI_TEAMS = ["CSK", "MI", "RCB", "KKR", "SRH", "RR"];
@@ -36,6 +36,7 @@ export default function MockAuction({
   lockedTeam = null,
   careerStep = null, // "retentions" | "auction" | null
   initialYear = "2025",
+  onBackToTeamSelect = null,
   onEnterAuction,
   onProceedToMatch
 }) {
@@ -95,22 +96,40 @@ export default function MockAuction({
 
   const retentionCost = retainedIds.reduce((sum, _id, idx) => sum + (RETENTION_SLABS[idx] || 4), 0);
 
-  // Strict era filtering — never leak post-2008 players into 2008
+  // Strict era filtering + year-accurate team mapping — never leak post-2008 players into 2008
   const yearPool = useMemo(
     () =>
-      allPlayers.filter(
-        (p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear)
-      ),
+      allPlayers
+        .filter((p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear))
+        .map((p) => ({ ...p, team: getPlayerTeamForYear(p, yrNum) })),
     [allPlayers, yrNum]
   );
 
-  // Strict era + locked team retention pool
+  // Strict era + locked team retention pool (uses official 2025 retentions when yrNum === 2025)
   const retentionPool = useMemo(() => {
     if (maxRetentions === 0) return [];
     if (!lockedTeam) return yearPool;
+    if (yrNum === 2025 && OFFICIAL_2025_RETENTIONS[lockedTeam]) {
+      const officialNames = OFFICIAL_2025_RETENTIONS[lockedTeam];
+      const byName = new Map(yearPool.map((p) => [String(p.name || "").toLowerCase(), p]));
+      return officialNames.map((name, idx) => {
+        const existing = byName.get(name.toLowerCase());
+        if (existing) return { ...existing, team: lockedTeam };
+        return {
+          id: `ret-2025-${lockedTeam}-${idx}`,
+          name,
+          team: lockedTeam,
+          role: "Batter",
+          country: ["Matheesha Pathirana", "Shimron Hetmyer", "Pat Cummins", "Heinrich Klaasen", "Travis Head", "Rashid Khan", "Tristan Stubbs", "Sunil Narine", "Andre Russell", "Nicholas Pooran"].includes(name) ? "Overseas" : "India",
+          fromYear: 2022,
+          toYear: 2026,
+          price: 2.0
+        };
+      });
+    }
     const aliases = new Set(TEAM_ALIASES[lockedTeam] || [lockedTeam]);
     return yearPool.filter((p) => aliases.has(p.team));
-  }, [lockedTeam, yearPool, maxRetentions]);
+  }, [lockedTeam, yearPool, maxRetentions, yrNum]);
 
   // Initialize one-by-one auction queue when entering live phase
   useEffect(() => {
@@ -308,6 +327,14 @@ export default function MockAuction({
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            {lockedTeam && onBackToTeamSelect && (
+              <button
+                onClick={onBackToTeamSelect}
+                className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
+              >
+                ← Change Team / Year
+              </button>
+            )}
             <button onClick={startAuction} className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-4 py-2 rounded-xl text-xs cursor-pointer">
               Proceed to Mock Auction →
             </button>

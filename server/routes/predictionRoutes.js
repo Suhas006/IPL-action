@@ -3,8 +3,10 @@ const Prediction = require("../models/Prediction");
 
 const router = express.Router();
 
-router.get("/", async (_req, res) => {
-  const list = await Prediction.find().sort({ createdAt: -1 }).limit(30);
+router.get("/", async (req, res) => {
+  const userId = String(req.query.userId || "").trim();
+  if (!userId) return res.json([]);
+  const list = await Prediction.find({ userId }).sort({ createdAt: -1 }).limit(30);
   res.json(list);
 });
 

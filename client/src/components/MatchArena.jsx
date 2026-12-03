@@ -6,7 +6,7 @@ import {
   startNewSeason,
   submitMatchResult
 } from "../api/client.js";
-import { BOWLERS, getTeamsForYear, PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
+import { BOWLERS, getPlayerTeamForYear, getTeamsForYear, PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
 import PlayingXI from "./PlayingXI.jsx";
 import {
   getBaseBattingRating,
@@ -58,7 +58,7 @@ function getTeamBatters(team, squad = [], excludeNames = [], yrNum = 2025) {
 
   const eraTeamPlayers = PLAYERS.filter(
     (p) =>
-      p.team === team &&
+      getPlayerTeamForYear(p, yrNum) === team &&
       (!p.fromYear || yrNum >= p.fromYear) &&
       (!p.toYear || yrNum <= p.toYear) &&
       !excluded.has(p.name.toLowerCase())
@@ -69,6 +69,7 @@ function getTeamBatters(team, squad = [], excludeNames = [], yrNum = 2025) {
     (b) =>
       !excluded.has(b.name.toLowerCase()) &&
       isPlayerValidForYear(b.name, yrNum) &&
+      getPlayerTeamForYear({ name: b.name, team }, yrNum) === team &&
       !eraTeamPlayers.some((ep) => ep.name.toLowerCase() === b.name.toLowerCase())
   );
 
@@ -78,7 +79,7 @@ function getTeamBatters(team, squad = [], excludeNames = [], yrNum = 2025) {
   }
   const sameTeamFallback = PLAYERS.filter(
     (p) =>
-      p.team === team &&
+      getPlayerTeamForYear(p, yrNum) === team &&
       !excluded.has(p.name.toLowerCase()) &&
       !combined.some((b) => b.name.toLowerCase() === p.name.toLowerCase())
   ).map((p) => ({ name: p.name, role: p.role, style: p.style || "" }));
@@ -105,21 +106,25 @@ function getFullFranchiseSquad(team, yrNum = 2025) {
 
   PLAYERS.filter(
     (p) =>
-      p.team === team &&
+      getPlayerTeamForYear(p, yrNum) === team &&
       (!p.fromYear || yrNum >= p.fromYear) &&
       (!p.toYear || yrNum <= p.toYear)
   ).forEach(addPlayer);
 
   (TEAM_ROSTERS[team]?.batters || []).forEach((b) => {
-    if (isPlayerValidForYear(b.name, yrNum)) addPlayer({ name: b.name, role: b.role || "Batter" });
+    if (isPlayerValidForYear(b.name, yrNum) && getPlayerTeamForYear({ name: b.name, team }, yrNum) === team) {
+      addPlayer({ name: b.name, role: b.role || "Batter" });
+    }
   });
   (TEAM_ROSTERS[team]?.bowlers || []).forEach((bw) => {
-    if (isPlayerValidForYear(bw.name, yrNum)) addPlayer({ name: bw.name, role: bw.role || "Bowler", style: bw.style || "" });
+    if (isPlayerValidForYear(bw.name, yrNum) && getPlayerTeamForYear({ name: bw.name, team }, yrNum) === team) {
+      addPlayer({ name: bw.name, role: bw.role || "Bowler", style: bw.style || "" });
+    }
   });
 
   // If historical year leaves < 11, pad ONLY with players from the SAME franchise (never cross-team stars)
   if (list.length < 11) {
-    PLAYERS.filter((p) => p.team === team).forEach(addPlayer);
+    PLAYERS.filter((p) => getPlayerTeamForYear(p, yrNum) === team).forEach(addPlayer);
     (TEAM_ROSTERS[team]?.batters || []).forEach((b) => addPlayer({ name: b.name, role: b.role || "Batter" }));
     (TEAM_ROSTERS[team]?.bowlers || []).forEach((bw) => addPlayer({ name: bw.name, role: bw.role || "Bowler", style: bw.style || "" }));
   }
@@ -142,7 +147,7 @@ function getTeamBowlers(team, excludeNames = [], userSquad = [], yrNum = 2025) {
 
   const eraTeamBowlers = PLAYERS.filter(
     (p) =>
-      p.team === team &&
+      getPlayerTeamForYear(p, yrNum) === team &&
       (p.role === "Bowler" || p.role === "All-Rounder") &&
       (!p.fromYear || yrNum >= p.fromYear) &&
       (!p.toYear || yrNum <= p.toYear) &&
@@ -153,6 +158,7 @@ function getTeamBowlers(team, excludeNames = [], userSquad = [], yrNum = 2025) {
     (bw) =>
       !excluded.has(bw.name.toLowerCase()) &&
       isPlayerValidForYear(bw.name, yrNum) &&
+      getPlayerTeamForYear({ name: bw.name, team }, yrNum) === team &&
       !eraTeamBowlers.some((eb) => eb.name.toLowerCase() === bw.name.toLowerCase())
   );
 
@@ -161,7 +167,7 @@ function getTeamBowlers(team, excludeNames = [], userSquad = [], yrNum = 2025) {
 
   const sameTeamBowlers = PLAYERS.filter(
     (p) =>
-      p.team === team &&
+      getPlayerTeamForYear(p, yrNum) === team &&
       (p.role === "Bowler" || p.role === "All-Rounder") &&
       !excluded.has(p.name.toLowerCase()) &&
       !primary.some((eb) => eb.name.toLowerCase() === p.name.toLowerCase())
@@ -322,15 +328,34 @@ export default function MatchArena({
   const [lastOverBowlerId, setLastOverBowlerId] = useState(null);
   const [soloComment, setSoloComment] = useState("1st Innings: Play your opening ball!");
   const [soloOver, setSoloOver] = useState(false);
+  const [isSuperOver, setIsSuperOver] = useState(false);
+  const [tiedMainScore, setTiedMainScore] = useState(null);
   const [cooldownSec, setCooldownSec] = useState(0);
   const [fastMode, setFastMode] = useState(true);
   const [currentOverBalls, setCurrentOverBalls] = useState([]);
   const [firstInningsBatters, setFirstInningsBatters] = useState([]);
   const [firstInningsBowlers, setFirstInningsBowlers] = useState([]);
 
+  const liveNextMatchInfo = careerMode ? getNextMatchInfo(season, userTeam) : null;
+  useEffect(() => {
+    if (careerMode && liveNextMatchInfo?.opponent && innings === 1 && balls === 0 && !soloOver) {
+      setSoloOpponent(liveNextMatchInfo.opponent);
+    }
+  }, [careerMode, liveNextMatchInfo?.opponent, innings, balls, soloOver]);
+
   const soloUserTeam = careerMode ? userTeam : quickTeam;
-  const soloOppTeam = careerMode ? soloOpponent : quickOpponent;
-  const mySquadNames = activeUserSquad.map((p) => p.name);
+  const soloOppTeam = careerMode ? (liveNextMatchInfo?.opponent || soloOpponent) : quickOpponent;
+  const mySquadNames = Array.from(
+    new Set(
+      [
+        ...(Array.isArray(mySquad) ? mySquad : []),
+        ...(Array.isArray(activeUserSquad) ? activeUserSquad : []),
+        ...(impactPlayer ? [impactPlayer] : [])
+      ]
+        .map((p) => p?.name)
+        .filter(Boolean)
+    )
+  );
   const isUserBatting = (innings === 1 && userBatsFirst) || (innings === 2 && !userBatsFirst);
   const battingTeam = isUserBatting ? soloUserTeam : soloOppTeam;
   const bowlingTeam = isUserBatting ? soloOppTeam : soloUserTeam;
@@ -403,8 +428,9 @@ export default function MatchArena({
     return () => clearInterval(interval);
   }, [onlineRoom?.code, onlineRoom?.tossStatus, onlineRoom?.matchOver, onlineRole]);
 
-  const maxBalls = matchOvers * 6;
-  const maxBowlerOvers = matchOvers === 20 ? 4 : 2;
+  const effectiveOvers = isSuperOver ? 1 : matchOvers;
+  const maxBalls = effectiveOvers * 6;
+  const maxBowlerOvers = effectiveOvers === 20 ? 4 : 2;
 
   function configureInnings1Lineup(batsFirst, oppTeam = soloOppTeam) {
     const lineup = batsFirst
@@ -449,6 +475,8 @@ export default function MatchArena({
     setFirstInningsBatters([]);
     setFirstInningsBowlers([]);
     setSoloOver(false);
+    setIsSuperOver(false);
+    setTiedMainScore(null);
     setCooldownSec(0);
     setCurrentOverBalls([]);
     setSoloComment("1st Innings: Play your opening ball!");
@@ -776,28 +804,66 @@ export default function MatchArena({
     setLastOverBowlerId(nextLastBowler);
 
     if (isMatchFinishedNow) {
-      const chasedSuccessfully = nextRuns >= target;
-      const userWon = userBatsFirst ? !chasedSuccessfully : chasedSuccessfully;
+      if (nextRuns === firstScore && !isSuperOver) {
+        // Trigger 1-over Super Over instead of reporting "WON by 0 run(s)!"
+        setIsSuperOver(true);
+        setTiedMainScore(firstScore);
+        setInnings(1);
+        setFirstScore(0);
+        setFirstWickets(0);
+        setTarget(0);
+        setRuns(0);
+        setWickets(0);
+        setBalls(0);
+        setCooldownSec(0);
+        setCurrentOverBalls([]);
+        setBowlerBalls({});
+        setBowlerRuns({});
+        setBowlerWickets({});
+        setLastOverBowlerId(null);
+        configureInnings1Lineup(userBatsFirst, soloOppTeam);
+        setSoloComment(`MATCH TIED at ${firstScore}! SUPER OVER (1 over each) begins!`);
+        return;
+      }
+
+      let chasedSuccessfully = nextRuns >= target;
+      let userWon = userBatsFirst ? !chasedSuccessfully : chasedSuccessfully;
       const wktsRemaining = Math.max(1, nextBatters.length - 1 - nextWkts);
       setCooldownSec(0);
       setSoloOver(true);
 
       let resultText = "";
-      if (userWon) {
+      if (nextRuns === firstScore && isSuperOver) {
+        // Super Over also tied -> boundary count tiebreaker
+        const inn1Boundaries = firstInningsBatters.reduce((sum, b) => sum + (b.fours || 0) + (b.sixes || 0), 0);
+        const inn2Boundaries = nextBatters.reduce((sum, b) => sum + (b.fours || 0) + (b.sixes || 0), 0);
+        const inn1WonByBoundary =
+          inn1Boundaries !== inn2Boundaries
+            ? inn1Boundaries > inn2Boundaries
+            : firstWickets !== nextWkts
+              ? firstWickets < nextWkts
+              : true;
+        userWon = userBatsFirst ? inn1WonByBoundary : !inn1WonByBoundary;
+        const winnerName = userWon ? soloUserTeam : soloOppTeam;
+        resultText = `Super Over TIED at ${nextRuns}! ${winnerName} WON on Boundary Count (${inn1Boundaries} vs ${inn2Boundaries})!`;
+      } else if (isSuperOver) {
+        const winnerName = userWon ? soloUserTeam : soloOppTeam;
+        resultText = `${winnerName} WON the Super Over (after ${tiedMainScore}-${tiedMainScore} tie)!`;
+      } else if (userWon) {
         resultText = userBatsFirst
-          ? `${userTeam} WON by ${firstScore - nextRuns} run(s)!`
-          : `${userTeam} WON by ${wktsRemaining} wicket(s)!`;
+          ? `${soloUserTeam} WON by ${firstScore - nextRuns} run(s)!`
+          : `${soloUserTeam} WON by ${wktsRemaining} wicket(s)!`;
       } else {
         resultText = userBatsFirst
-          ? `${soloOpponent} chased ${target} (${nextRuns}/${nextWkts})!`
-          : `${soloOpponent} WON by ${firstScore - nextRuns} run(s)!`;
+          ? `${soloOppTeam} chased ${target} (${nextRuns}/${nextWkts})!`
+          : `${soloOppTeam} WON by ${firstScore - nextRuns} run(s)!`;
       }
       setSoloComment(resultText);
       if (careerMode) {
         setSubmittingResult(true);
         submitMatchResult({
           userId,
-          opponent: soloOpponent,
+          opponent: soloOppTeam,
           userWon,
           nrrDelta: Math.max(0.1, Math.abs(firstScore - nextRuns) / 20)
         })
@@ -969,21 +1035,39 @@ export default function MatchArena({
       } else if (matchEndedNow) {
         finished = true;
         const chased = curRuns >= curTarget;
-        const userWon = userBatsFirst ? !chased : chased;
+        let userWon = userBatsFirst ? !chased : chased;
         const wktsRem = Math.max(1, curBatters.length - 1 - curWkts);
-        lastText = userWon
-          ? userBatsFirst
-            ? `${soloUserTeam} WON by ${curFirstScore - curRuns} run(s)!`
-            : `${soloUserTeam} WON by ${wktsRem} wicket(s)!`
-          : userBatsFirst
-            ? `${soloOppTeam} chased ${curTarget} (${curRuns}/${curWkts})!`
-            : `${soloOppTeam} WON by ${curFirstScore - curRuns} run(s)!`;
+
+        if (curRuns === curFirstScore) {
+          // Simulate 1-over Super Over cleanly on tie
+          const so1 = Math.floor(Math.random() * 14) + 6;
+          const so2 = Math.floor(Math.random() * 14) + 6;
+          if (so1 !== so2) {
+            userWon = userBatsFirst ? so1 > so2 : so2 > so1;
+            const winName = userWon ? soloUserTeam : soloOppTeam;
+            lastText = `MATCH TIED at ${curFirstScore}! Super Over: ${so1} vs ${so2} — ${winName} WON the Super Over!`;
+          } else {
+            const b1 = curInn1Batters.reduce((s, b) => s + (b.fours || 0) + (b.sixes || 0), 0);
+            const b2 = curBatters.reduce((s, b) => s + (b.fours || 0) + (b.sixes || 0), 0);
+            userWon = userBatsFirst ? b1 >= b2 : b2 > b1;
+            const winName = userWon ? soloUserTeam : soloOppTeam;
+            lastText = `MATCH & Super Over TIED (${curFirstScore}, SO ${so1})! ${winName} WON via Boundary Count!`;
+          }
+        } else {
+          lastText = userWon
+            ? userBatsFirst
+              ? `${soloUserTeam} WON by ${curFirstScore - curRuns} run(s)!`
+              : `${soloUserTeam} WON by ${wktsRem} wicket(s)!`
+            : userBatsFirst
+              ? `${soloOppTeam} chased ${curTarget} (${curRuns}/${curWkts})!`
+              : `${soloOppTeam} WON by ${curFirstScore - curRuns} run(s)!`;
+        }
 
         if (careerMode) {
           setSubmittingResult(true);
           submitMatchResult({
             userId,
-            opponent: soloOpponent,
+            opponent: soloOppTeam,
             userWon,
             nrrDelta: Math.max(0.1, Math.abs(curFirstScore - curRuns) / 20)
           })

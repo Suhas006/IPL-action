@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { getTeamsForYear } from "../data/players.js";
 import { fetchSeason, startNewSeason } from "../api/client.js";
 
-export default function PointsTable({ userId = "Guest", userTeam, auctionYear = "2025", seasonData = null, onSeasonUpdate }) {
+export default function PointsTable({ userId = "Guest", userTeam, auctionYear = "2025", seasonData = null, onSeasonUpdate, onNewSeason = null }) {
   const [season, setSeason] = useState(seasonData);
 
   useEffect(() => {
@@ -21,6 +21,10 @@ export default function PointsTable({ userId = "Guest", userTeam, auctionYear = 
   }, [userId, userTeam, auctionYear]);
 
   async function handleStartNewSeason() {
+    if (onNewSeason) {
+      await onNewSeason();
+      return;
+    }
     try {
       const updated = await startNewSeason(userTeam, userId, "team_select", season?.auctionYear || auctionYear);
       setSeason(updated);
@@ -118,7 +122,7 @@ export default function PointsTable({ userId = "Guest", userTeam, auctionYear = 
             <div className="text-emerald-400">Champion</div>
             <div className="font-bold text-emerald-300 mt-0.5">{playoffs.champion || "In Progress"}</div>
           </div>
-          {playoffs.champion && (
+          {(playoffs.champion || leagueDone) && (
             <button
               onClick={handleStartNewSeason}
               className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer"

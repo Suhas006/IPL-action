@@ -100,8 +100,11 @@ export async function simulateRemainingLeague(userId = "default") {
   return res.json();
 }
 
-export async function fetchPredictions() {
-  const res = await fetch(`${API_URL}/api/predictions`);
+export async function fetchPredictions(userId = "") {
+  const url = userId
+    ? `${API_URL}/api/predictions?userId=${encodeURIComponent(userId)}`
+    : `${API_URL}/api/predictions`;
+  const res = await fetch(url);
   return res.json();
 }
 

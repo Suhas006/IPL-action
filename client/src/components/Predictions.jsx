@@ -60,15 +60,22 @@ export default function Predictions({ username = "Guest", userId = "" }) {
   const [mom, setMom] = useState(() => getRosterPlayers("CSK", "MI").all[0]?.name || "Ruturaj Gaikwad");
   const [margin, setMargin] = useState("15+ runs");
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
   useEffect(() => {
-    fetchPredictions()
+    let cancelled = false;
+    setLoading(true);
+    fetchPredictions(userId)
       .then((data) => {
-        if (Array.isArray(data)) setList(data);
+        if (!cancelled && Array.isArray(data)) setList(data);
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [userId]);
 
   useEffect(() => {
     if (winner !== teamA && winner !== teamB) {
@@ -170,7 +177,11 @@ export default function Predictions({ username = "Guest", userId = "" }) {
 
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-2">
         <h3 className="text-sm font-bold uppercase text-slate-300">Saved Predictions (MongoDB)</h3>
-        {list.length === 0 ? (
+        {loading ? (
+          <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 text-center text-xs text-slate-400">
+            Loading predictions...
+          </div>
+        ) : list.length === 0 ? (
           <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 text-center text-xs text-slate-400">
             No predictions saved yet — lock one on the left!
           </div>

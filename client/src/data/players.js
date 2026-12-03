@@ -21,6 +21,82 @@ export const TEAM_FULL_NAMES = {
   LSG: "Lucknow Super Giants"
 };
 
+export function getTeamFullName(team, year = 2025) {
+  if (team === "RCB") {
+    return Number(year) < 2024 ? "Royal Challengers Bangalore" : "Royal Challengers Bengaluru";
+  }
+  return TEAM_FULL_NAMES[team] || team;
+}
+
+export const OFFICIAL_2025_RETENTIONS = {
+  CSK: ["Ruturaj Gaikwad", "Ravindra Jadeja", "Matheesha Pathirana", "Shivam Dube", "MS Dhoni"],
+  RR: ["Sanju Samson", "Yashasvi Jaiswal", "Riyan Parag", "Dhruv Jurel", "Shimron Hetmyer", "Sandeep Sharma"],
+  MI: ["Jasprit Bumrah", "Suryakumar Yadav", "Hardik Pandya", "Rohit Sharma", "Tilak Varma"],
+  RCB: ["Virat Kohli", "Rajat Patidar", "Yash Dayal"],
+  SRH: ["Pat Cummins", "Abhishek Sharma", "Nitish Kumar Reddy", "Heinrich Klaasen", "Travis Head"],
+  GT: ["Rashid Khan", "Shubman Gill", "Sai Sudharsan", "Rahul Tewatia", "Shahrukh Khan"],
+  DC: ["Axar Patel", "Kuldeep Yadav", "Tristan Stubbs", "Abishek Porel"],
+  KKR: ["Rinku Singh", "Varun Chakaravarthy", "Sunil Narine", "Andre Russell", "Harshit Rana", "Ramandeep Singh"],
+  LSG: ["Nicholas Pooran", "Ravi Bishnoi", "Mayank Yadav", "Mohsin Khan", "Ayush Badoni"],
+  PBKS: ["Shashank Singh", "Prabhsimran Singh"]
+};
+
+const PLAYER_TENURES = {
+  "ms dhoni": [[2008, 2015, "CSK"], [2016, 2017, "RPS"], [2018, 2026, "CSK"]],
+  "ravindra jadeja": [[2008, 2009, "RR"], [2011, 2011, "KTK"], [2012, 2015, "CSK"], [2016, 2017, "GL"], [2018, 2025, "CSK"], [2026, 2026, "RR"]],
+  "sanju samson": [[2013, 2015, "RR"], [2016, 2017, "DD"], [2018, 2025, "RR"], [2026, 2026, "CSK"]],
+  "rohit sharma": [[2008, 2010, "DCH"], [2011, 2026, "MI"]],
+  "david warner": [[2009, 2013, "DD"], [2014, 2021, "SRH"], [2022, 2024, "DC"]],
+  "rashid khan": [[2017, 2021, "SRH"], [2022, 2026, "GT"]],
+  "hardik pandya": [[2015, 2021, "MI"], [2022, 2023, "GT"], [2024, 2026, "MI"]],
+  "rishabh pant": [[2016, 2018, "DD"], [2019, 2024, "DC"], [2025, 2026, "LSG"]],
+  "shreyas iyer": [[2015, 2018, "DD"], [2019, 2021, "DC"], [2022, 2024, "KKR"], [2025, 2026, "PBKS"]],
+  "suresh raina": [[2008, 2015, "CSK"], [2016, 2017, "GL"], [2018, 2021, "CSK"]],
+  "ravichandran ashwin": [[2009, 2015, "CSK"], [2016, 2017, "RPS"], [2018, 2019, "KXIP"], [2020, 2021, "DC"], [2022, 2024, "RR"], [2025, 2026, "CSK"]],
+  "ajinkya rahane": [[2008, 2010, "MI"], [2011, 2015, "RR"], [2016, 2017, "RPS"], [2018, 2019, "RR"], [2020, 2021, "DC"], [2022, 2022, "KKR"], [2023, 2024, "CSK"], [2025, 2026, "KKR"]],
+  "kl rahul": [[2013, 2013, "RCB"], [2014, 2015, "SRH"], [2016, 2016, "RCB"], [2018, 2021, "PBKS"], [2022, 2024, "LSG"], [2025, 2026, "DC"]],
+  "yuzvendra chahal": [[2011, 2013, "MI"], [2014, 2021, "RCB"], [2022, 2024, "RR"], [2025, 2026, "PBKS"]],
+  "faf du plessis": [[2012, 2015, "CSK"], [2016, 2017, "RPS"], [2018, 2021, "CSK"], [2022, 2024, "RCB"], [2025, 2026, "DC"]],
+  "shubman gill": [[2018, 2021, "KKR"], [2022, 2026, "GT"]],
+  "suryakumar yadav": [[2012, 2013, "MI"], [2014, 2017, "KKR"], [2018, 2026, "MI"]],
+  "jos buttler": [[2016, 2017, "MI"], [2018, 2024, "RR"], [2025, 2026, "GT"]],
+  "bhuvneshwar kumar": [[2011, 2013, "PWI"], [2014, 2024, "SRH"], [2025, 2026, "RCB"]],
+  "kagiso rabada": [[2017, 2021, "DC"], [2022, 2024, "PBKS"], [2025, 2026, "GT"]],
+  "trent boult": [[2015, 2016, "SRH"], [2017, 2017, "KKR"], [2018, 2019, "DC"], [2020, 2021, "MI"], [2022, 2024, "RR"], [2025, 2026, "MI"]],
+  "mohammed shami": [[2013, 2013, "KKR"], [2014, 2018, "DD"], [2019, 2021, "PBKS"], [2022, 2024, "GT"], [2025, 2025, "SRH"], [2026, 2026, "LSG"]],
+  "sam curran": [[2019, 2019, "KXIP"], [2020, 2021, "CSK"], [2023, 2024, "PBKS"], [2025, 2025, "CSK"], [2026, 2026, "RR"]],
+  "arjun tendulkar": [[2021, 2025, "MI"], [2026, 2026, "LSG"]],
+  "nitish rana": [[2016, 2017, "MI"], [2018, 2024, "KKR"], [2025, 2025, "RR"], [2026, 2026, "DC"]],
+  "shardul thakur": [[2015, 2016, "KXIP"], [2017, 2017, "RPS"], [2018, 2021, "CSK"], [2022, 2022, "DC"], [2023, 2023, "KKR"], [2024, 2024, "CSK"], [2025, 2025, "LSG"], [2026, 2026, "MI"]],
+  "sherfane rutherford": [[2019, 2019, "DC"], [2022, 2022, "RCB"], [2024, 2024, "KKR"], [2025, 2025, "GT"], [2026, 2026, "MI"]],
+  "cameron green": [[2023, 2023, "MI"], [2024, 2024, "RCB"], [2026, 2026, "KKR"]],
+  "shikhar dhawan": [[2008, 2008, "DD"], [2009, 2010, "MI"], [2011, 2012, "DCH"], [2013, 2018, "SRH"], [2019, 2021, "DC"], [2022, 2024, "PBKS"]],
+  "shane watson": [[2008, 2015, "RR"], [2016, 2017, "RCB"], [2018, 2020, "CSK"]],
+  "gautam gambhir": [[2008, 2010, "DD"], [2011, 2017, "KKR"], [2018, 2018, "DD"]],
+  "yuvraj singh": [[2008, 2010, "KXIP"], [2011, 2013, "PWI"], [2014, 2014, "RCB"], [2015, 2015, "DD"], [2016, 2017, "SRH"], [2018, 2018, "KXIP"], [2019, 2019, "MI"]],
+  "brendon mccullum": [[2008, 2010, "KKR"], [2011, 2011, "KTK"], [2012, 2013, "KKR"], [2014, 2015, "CSK"], [2016, 2017, "GL"], [2018, 2018, "RCB"]],
+  "chris gayle": [[2009, 2010, "KKR"], [2011, 2017, "RCB"], [2018, 2021, "KXIP"]],
+  "ab de villiers": [[2008, 2010, "DD"], [2011, 2021, "RCB"]],
+  "david miller": [[2012, 2019, "KXIP"], [2020, 2021, "RR"], [2022, 2024, "GT"], [2025, 2026, "LSG"]]
+};
+
+export function getPlayerTeamForYear(player, year) {
+  const y = Number(year || 2025);
+  const nameKey = String(typeof player === "string" ? player : player?.name || "").trim().toLowerCase();
+  const tenures = PLAYER_TENURES[nameKey];
+  if (tenures) {
+    const match = tenures.find(([from, to]) => y >= from && y <= to);
+    if (match) return match[2];
+  }
+  const baseTeam = typeof player === "string" ? "" : player?.team || "";
+  if (y <= 2018 && baseTeam === "DC") return "DD";
+  if (y >= 2019 && baseTeam === "DD") return "DC";
+  if (y <= 2020 && baseTeam === "PBKS") return "KXIP";
+  if (y >= 2021 && baseTeam === "KXIP") return "PBKS";
+  if (y <= 2012 && baseTeam === "SRH") return "DCH";
+  return baseTeam;
+}
+
 export function getTeamsForYear(year) {
   const y = Number(year);
   if (y <= 2010) return ["CSK", "MI", "RCB", "KKR", "RR", "DD", "KXIP", "DCH"];
