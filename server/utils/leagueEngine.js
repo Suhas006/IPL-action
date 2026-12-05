@@ -1,5 +1,3 @@
-const fs = require("fs");
-const path = require("path");
 const { SEED_PLAYERS } = require("../seedPlayers");
 const { createInningsState, applyBallToRoom } = require("./cricketEngine");
 
@@ -58,55 +56,121 @@ function getPlayerTeamForYear(player, year) {
   return base;
 }
 
+const EXTRA_REAL_PLAYERS = [
+  { name: "Ruturaj Gaikwad", team: "CSK", role: "Batter", country: "India", fromYear: 2020, toYear: 2026, price: 2.0 },
+  { name: "Devon Conway", team: "CSK", role: "Batter", country: "Overseas", fromYear: 2022, toYear: 2026, price: 1.5 },
+  { name: "Rachin Ravindra", team: "CSK", role: "All-Rounder", country: "Overseas", fromYear: 2024, toYear: 2026, price: 1.5 },
+  { name: "Noor Ahmad", team: "CSK", role: "Bowler", style: "Left-arm Chinaman", country: "Overseas", fromYear: 2023, toYear: 2026, price: 2.0 },
+  { name: "Khaleel Ahmed", team: "CSK", role: "Bowler", style: "Left-arm Fast", country: "India", fromYear: 2018, toYear: 2026, price: 1.5 },
+  { name: "Tushar Deshpande", team: "CSK", role: "Bowler", style: "Right-arm Medium", country: "India", fromYear: 2020, toYear: 2026, price: 1.0 },
+  { name: "Deepak Chahar", team: "MI", role: "Bowler", style: "Right-arm Swing", country: "India", fromYear: 2016, toYear: 2026, price: 1.5 },
+  { name: "Ryan Rickelton", team: "MI", role: "WK-Batter", country: "Overseas", fromYear: 2025, toYear: 2026, price: 1.0 },
+  { name: "Naman Dhir", team: "MI", role: "All-Rounder", country: "India", fromYear: 2024, toYear: 2026, price: 1.0 },
+  { name: "Mitchell Santner", team: "MI", role: "All-Rounder", style: "Left-arm Spin", country: "Overseas", fromYear: 2019, toYear: 2026, price: 1.5 },
+  { name: "Karn Sharma", team: "MI", role: "Bowler", style: "Right-arm Leg-Spin", country: "India", fromYear: 2009, toYear: 2026, price: 0.75 },
+  { name: "Rajat Patidar", team: "RCB", role: "Batter", country: "India", fromYear: 2021, toYear: 2026, price: 2.0 },
+  { name: "Liam Livingstone", team: "RCB", role: "All-Rounder", country: "Overseas", fromYear: 2019, toYear: 2026, price: 2.0 },
+  { name: "Jitesh Sharma", team: "RCB", role: "WK-Batter", country: "India", fromYear: 2022, toYear: 2026, price: 1.5 },
+  { name: "Tim David", team: "RCB", role: "All-Rounder", country: "Overseas", fromYear: 2021, toYear: 2026, price: 1.5 },
+  { name: "Krunal Pandya", team: "RCB", role: "All-Rounder", style: "Left-arm Spin", country: "India", fromYear: 2016, toYear: 2026, price: 1.5 },
+  { name: "Josh Hazlewood", team: "RCB", role: "Bowler", style: "Right-arm Fast", country: "Overseas", fromYear: 2020, toYear: 2026, price: 2.0 },
+  { name: "Yash Dayal", team: "RCB", role: "Bowler", style: "Left-arm Fast", country: "India", fromYear: 2022, toYear: 2026, price: 1.5 },
+  { name: "Suyash Sharma", team: "RCB", role: "Bowler", style: "Right-arm Leg-Spin", country: "India", fromYear: 2023, toYear: 2026, price: 0.75 },
+  { name: "Quinton de Kock", team: "KKR", role: "WK-Batter", country: "Overseas", fromYear: 2013, toYear: 2026, price: 2.0 },
+  { name: "Venkatesh Iyer", team: "KKR", role: "All-Rounder", country: "India", fromYear: 2021, toYear: 2026, price: 2.0 },
+  { name: "Rinku Singh", team: "KKR", role: "Batter", country: "India", fromYear: 2018, toYear: 2026, price: 2.0 },
+  { name: "Ramandeep Singh", team: "KKR", role: "All-Rounder", country: "India", fromYear: 2022, toYear: 2026, price: 1.0 },
+  { name: "Harshit Rana", team: "KKR", role: "Bowler", style: "Right-arm Fast", country: "India", fromYear: 2022, toYear: 2026, price: 1.5 },
+  { name: "Vaibhav Arora", team: "KKR", role: "Bowler", style: "Right-arm Swing", country: "India", fromYear: 2022, toYear: 2026, price: 0.75 },
+  { name: "Spencer Johnson", team: "KKR", role: "Bowler", style: "Left-arm Fast", country: "Overseas", fromYear: 2024, toYear: 2026, price: 1.5 },
+  { name: "Nitish Kumar Reddy", team: "SRH", role: "All-Rounder", country: "India", fromYear: 2023, toYear: 2026, price: 1.5 },
+  { name: "Abhinav Manohar", team: "SRH", role: "Batter", country: "India", fromYear: 2022, toYear: 2026, price: 0.75 },
+  { name: "Adam Zampa", team: "SRH", role: "Bowler", style: "Right-arm Leg-Spin", country: "Overseas", fromYear: 2016, toYear: 2026, price: 1.5 },
+  { name: "Rahul Chahar", team: "SRH", role: "Bowler", style: "Right-arm Leg-Spin", country: "India", fromYear: 2017, toYear: 2026, price: 1.0 },
+  { name: "Jaydev Unadkat", team: "SRH", role: "Bowler", style: "Left-arm Medium", country: "India", fromYear: 2010, toYear: 2026, price: 1.0 },
+  { name: "Dhruv Jurel", team: "RR", role: "WK-Batter", country: "India", fromYear: 2023, toYear: 2026, price: 1.5 },
+  { name: "Shimron Hetmyer", team: "RR", role: "Batter", country: "Overseas", fromYear: 2019, toYear: 2026, price: 2.0 },
+  { name: "Wanindu Hasaranga", team: "RR", role: "All-Rounder", style: "Right-arm Leg-Spin", country: "Overseas", fromYear: 2021, toYear: 2026, price: 2.0 },
+  { name: "Maheesh Theekshana", team: "RR", role: "Bowler", style: "Right-arm Mystery", country: "Overseas", fromYear: 2022, toYear: 2026, price: 1.5 },
+  { name: "Sandeep Sharma", team: "RR", role: "Bowler", style: "Right-arm Swing", country: "India", fromYear: 2013, toYear: 2026, price: 1.0 },
+  { name: "Tushar Deshpande", team: "RR", role: "Bowler", style: "Right-arm Medium", country: "India", fromYear: 2020, toYear: 2026, price: 1.0 },
+  { name: "Jake Fraser-McGurk", team: "DC", role: "Batter", country: "Overseas", fromYear: 2024, toYear: 2026, price: 1.5 },
+  { name: "Abishek Porel", team: "DC", role: "WK-Batter", country: "India", fromYear: 2023, toYear: 2026, price: 1.0 },
+  { name: "Tristan Stubbs", team: "DC", role: "Batter", country: "Overseas", fromYear: 2022, toYear: 2026, price: 2.0 },
+  { name: "Ashutosh Sharma", team: "DC", role: "Batter", country: "India", fromYear: 2024, toYear: 2026, price: 1.0 },
+  { name: "Kuldeep Yadav", team: "DC", role: "Bowler", style: "Left-arm Chinaman", country: "India", fromYear: 2016, toYear: 2026, price: 2.0 },
+  { name: "T Natarajan", team: "DC", role: "Bowler", style: "Left-arm Fast", country: "India", fromYear: 2017, toYear: 2026, price: 1.5 },
+  { name: "Mukesh Kumar", team: "DC", role: "Bowler", style: "Right-arm Medium", country: "India", fromYear: 2023, toYear: 2026, price: 1.0 },
+  { name: "Priyansh Arya", team: "PBKS", role: "Batter", country: "India", fromYear: 2025, toYear: 2026, price: 1.0 },
+  { name: "Shashank Singh", team: "PBKS", role: "Batter", country: "India", fromYear: 2022, toYear: 2026, price: 1.5 },
+  { name: "Marcus Stoinis", team: "PBKS", role: "All-Rounder", country: "Overseas", fromYear: 2016, toYear: 2026, price: 2.0 },
+  { name: "Glenn Maxwell", team: "PBKS", role: "All-Rounder", country: "Overseas", fromYear: 2012, toYear: 2026, price: 2.0 },
+  { name: "Marco Jansen", team: "PBKS", role: "All-Rounder", style: "Left-arm Fast", country: "Overseas", fromYear: 2021, toYear: 2026, price: 1.5 },
+  { name: "Lockie Ferguson", team: "PBKS", role: "Bowler", style: "Right-arm Fast", country: "Overseas", fromYear: 2017, toYear: 2026, price: 1.5 },
+  { name: "Sherfane Rutherford", team: "GT", role: "Batter", country: "Overseas", fromYear: 2019, toYear: 2026, price: 1.5 },
+  { name: "Rahul Tewatia", team: "GT", role: "All-Rounder", country: "India", fromYear: 2014, toYear: 2026, price: 1.5 },
+  { name: "Shahrukh Khan", team: "GT", role: "Batter", country: "India", fromYear: 2021, toYear: 2026, price: 1.0 },
+  { name: "Washington Sundar", team: "GT", role: "All-Rounder", style: "Right-arm Off-Spin", country: "India", fromYear: 2017, toYear: 2026, price: 1.5 },
+  { name: "Mohammed Siraj", team: "GT", role: "Bowler", style: "Right-arm Fast", country: "India", fromYear: 2017, toYear: 2026, price: 2.0 },
+  { name: "Ayush Badoni", team: "LSG", role: "Batter", country: "India", fromYear: 2022, toYear: 2026, price: 1.0 },
+  { name: "Abdul Samad", team: "LSG", role: "Batter", country: "India", fromYear: 2020, toYear: 2026, price: 1.0 },
+  { name: "Ravi Bishnoi", team: "LSG", role: "Bowler", style: "Right-arm Leg-Spin", country: "India", fromYear: 2020, toYear: 2026, price: 2.0 },
+  { name: "Mayank Yadav", team: "LSG", role: "Bowler", style: "Right-arm Fast", country: "India", fromYear: 2024, toYear: 2026, price: 2.0 },
+  { name: "Avesh Khan", team: "LSG", role: "Bowler", style: "Right-arm Fast", country: "India", fromYear: 2017, toYear: 2026, price: 1.5 },
+  { name: "Mohsin Khan", team: "LSG", role: "Bowler", style: "Left-arm Fast", country: "India", fromYear: 2022, toYear: 2026, price: 1.0 },
+  { name: "Akash Deep", team: "LSG", role: "Bowler", style: "Right-arm Fast", country: "India", fromYear: 2022, toYear: 2026, price: 1.0 },
+  { name: "Sam Curran", team: "CSK", role: "All-Rounder", country: "Overseas", fromYear: 2019, toYear: 2026, price: 2.0 },
+  { name: "Arjun Tendulkar", team: "MI", role: "Bowler", country: "India", fromYear: 2021, toYear: 2026, price: 0.5 },
+  { name: "Nitish Rana", team: "RR", role: "Batter", country: "India", fromYear: 2016, toYear: 2026, price: 1.5 },
+  { name: "Shardul Thakur", team: "LSG", role: "All-Rounder", country: "India", fromYear: 2015, toYear: 2026, price: 1.5 },
+  { name: "Cameron Green", team: "KKR", role: "All-Rounder", country: "Overseas", fromYear: 2023, toYear: 2026, price: 2.0 },
+  { name: "Anrich Nortje", team: "KKR", role: "Bowler", style: "Right-arm Fast", country: "Overseas", fromYear: 2020, toYear: 2026, price: 2.0 },
+  { name: "Deepak Hooda", team: "CSK", role: "All-Rounder", country: "India", fromYear: 2015, toYear: 2026, price: 1.0 },
+  { name: "Vijay Shankar", team: "CSK", role: "All-Rounder", country: "India", fromYear: 2014, toYear: 2026, price: 1.0 },
+  { name: "Rahul Tripathi", team: "CSK", role: "Batter", country: "India", fromYear: 2017, toYear: 2026, price: 1.0 },
+  { name: "Will Jacks", team: "MI", role: "All-Rounder", country: "Overseas", fromYear: 2024, toYear: 2026, price: 1.5 },
+  { name: "Devdutt Padikkal", team: "RCB", role: "Batter", country: "India", fromYear: 2020, toYear: 2026, price: 1.0 },
+  { name: "Harshal Patel", team: "SRH", role: "Bowler", style: "Right-arm Fast", country: "India", fromYear: 2012, toYear: 2026, price: 1.5 },
+  { name: "Krunal Pandya", team: "RCB", role: "All-Rounder", country: "India", fromYear: 2016, toYear: 2026, price: 1.5 },
+  { name: "Manish Pandey", team: "KKR", role: "Batter", country: "India", fromYear: 2008, toYear: 2026, price: 1.0 },
+  { name: "Mayank Agarwal", team: "SRH", role: "Batter", country: "India", fromYear: 2011, toYear: 2026, price: 1.0 },
+  { name: "Umesh Yadav", team: "GT", role: "Bowler", style: "Right-arm Fast", country: "India", fromYear: 2010, toYear: 2025, price: 1.0 },
+  { name: "Wriddhiman Saha", team: "GT", role: "WK-Batter", country: "India", fromYear: 2008, toYear: 2024, price: 1.0 },
+  { name: "Kieron Pollard", team: "MI", role: "All-Rounder", country: "Overseas", fromYear: 2010, toYear: 2022, price: 2.0 },
+  { name: "Dwayne Bravo", team: "CSK", role: "All-Rounder", country: "Overseas", fromYear: 2008, toYear: 2022, price: 2.0 },
+  { name: "Faf du Plessis", team: "DC", role: "Batter", country: "Overseas", fromYear: 2012, toYear: 2026, price: 2.0 },
+  { name: "Yusuf Pathan", team: "KKR", role: "All-Rounder", country: "India", fromYear: 2008, toYear: 2019, price: 1.5 },
+  { name: "Gautam Gambhir", team: "KKR", role: "Batter", country: "India", fromYear: 2008, toYear: 2018, price: 2.0 },
+  { name: "Suresh Raina", team: "CSK", role: "Batter", country: "India", fromYear: 2008, toYear: 2021, price: 2.0 },
+  { name: "Yuvraj Singh", team: "PBKS", role: "All-Rounder", country: "India", fromYear: 2008, toYear: 2019, price: 2.0 },
+  { name: "Zaheer Khan", team: "RCB", role: "Bowler", country: "India", fromYear: 2008, toYear: 2017, price: 1.5 },
+  { name: "Harbhajan Singh", team: "MI", role: "Bowler", country: "India", fromYear: 2008, toYear: 2021, price: 1.5 },
+  { name: "Amit Mishra", team: "DC", role: "Bowler", country: "India", fromYear: 2008, toYear: 2024, price: 1.5 },
+  { name: "Ishant Sharma", team: "DC", role: "Bowler", country: "India", fromYear: 2008, toYear: 2026, price: 1.0 }
+];
+
 function getEraPool(year) {
   const y = Number(year || 2025);
   const seen = new Set();
   const pool = [];
-  SEED_PLAYERS
-    .filter((p) => (!p.fromYear || y >= p.fromYear) && (!p.toYear || y <= p.toYear))
-    .forEach((p) => {
-      const k = p.name.toLowerCase();
-      if (seen.has(k)) return;
-      seen.add(k);
-      pool.push({
-        id: p.id,
-        name: p.name,
-        country: p.country || "India",
-        role: p.role || "Batter",
-        style: p.style || "",
-        team: getPlayerTeamForYear(p, y),
-        price: Number(p.price) || 1.5
-      });
+  const pushPlayer = (p) => {
+    if (!p?.name) return;
+    if ((p.fromYear && y < p.fromYear) || (p.toYear && y > p.toYear)) return;
+    const k = p.name.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    pool.push({
+      id: p.id || `real-${pool.length + 1}`,
+      name: p.name,
+      country: p.country || "India",
+      role: p.role || "Batter",
+      style: p.style || "",
+      team: getPlayerTeamForYear(p, y),
+      price: Number(p.price) || 1.5
     });
-
-  // Top up from 580-player dataset so 8-10 team auctions always have 150+ players
-  try {
-    const jsonPath = path.join(__dirname, "..", "data", "players.json");
-    if (fs.existsSync(jsonPath)) {
-      const raw = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
-      const list = Array.isArray(raw) ? raw : (raw.players || []);
-      for (let i = 0; i < list.length && pool.length < 180; i++) {
-        const p = list[i];
-        const name = p.name || p.player_name || p.Player;
-        if (!name || seen.has(name.toLowerCase())) continue;
-        const fromYear = Number(p.fromYear || p.ipl_debut_season || 2008);
-        const toYear = Number(p.toYear || p.last_season_played || 2026);
-        if (y < fromYear || y > toYear) continue;
-        seen.add(name.toLowerCase());
-        const rawRole = p.role || p.playing_role || "Batter";
-        const role = rawRole === "Batsman" ? "Batter" : rawRole === "Wicketkeeper" ? "WK-Batter" : rawRole;
-        pool.push({
-          id: p.player_id || `jp-${i}`,
-          name,
-          country: p.nationality || p.country || "India",
-          role,
-          style: p.bowling_style || p.batting_style || "",
-          team: p.team || "IPL",
-          price: Math.max(0.5, Math.min(2.0, Number(((p.base_price_lakh || 100) / 100).toFixed(1))))
-        });
-      }
-    }
-  } catch (e) {}
+  };
+  SEED_PLAYERS.forEach(pushPlayer);
+  EXTRA_REAL_PLAYERS.forEach(pushPlayer);
   return pool;
 }
 

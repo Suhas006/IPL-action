@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { socket } from "../api/client.js";
-import { BOWLERS, getPlayerTeamForYear, PLAYERS, RETENTION_SLABS } from "../data/players.js";
+import { BOWLERS, getPlayerTeamForYear, OFFICIAL_2025_RETENTIONS, PLAYERS, RETENTION_SLABS, TEAM_ROSTERS } from "../data/players.js";
 import { getBowlerDeliveries } from "../utils/cricketEngine.js";
 import PlayingXI from "./PlayingXI.jsx";
 
@@ -8,7 +8,12 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
   const [selectedRetained, setSelectedRetained] = useState([]);
   const [nowMs, setNowMs] = useState(Date.now());
   const [copied, setCopied] = useState(false);
+  const [busyAction, setBusyAction] = useState("");
   const qrRef = useRef(null);
+
+  useEffect(() => {
+    setBusyAction("");
+  }, [room?.phase, room?.auctionIdx, room?.currentRound]);
 
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 500);
@@ -32,12 +37,50 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
 
   const eligibleRetentions = useMemo(() => {
     if (!myTeam || maxRet === 0) return [];
-    return PLAYERS.filter(
+    const seen = new Set();
+    const list = [];
+    const add = (p) => {
+      if (!p?.name) return;
+      const k = p.name.toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      list.push(p);
+    };
+
+    if (yrNum === 2025 && OFFICIAL_2025_RETENTIONS[myTeam]) {
+      OFFICIAL_2025_RETENTIONS[myTeam].forEach((name) => {
+        const db = PLAYERS.find((pl) => pl.name.toLowerCase() === name.toLowerCase());
+        const rInfo =
+          (TEAM_ROSTERS[myTeam]?.batters || []).find((b) => b.name.toLowerCase() === name.toLowerCase()) ||
+          (TEAM_ROSTERS[myTeam]?.bowlers || []).find((bw) => bw.name.toLowerCase() === name.toLowerCase());
+        add(
+          db
+            ? { ...db, team: myTeam }
+            : {
+                name,
+                team: myTeam,
+                role: rInfo?.role || (["Matheesha Pathirana", "Yash Dayal", "Kuldeep Yadav", "Harshit Rana", "Ravi Bishnoi", "Mayank Yadav", "Mohsin Khan", "Sandeep Sharma"].includes(name) ? "Bowler" : "Batter"),
+                country: ["Matheesha Pathirana", "Shimron Hetmyer", "Pat Cummins", "Heinrich Klaasen", "Travis Head", "Rashid Khan", "Tristan Stubbs", "Sunil Narine", "Andre Russell", "Nicholas Pooran"].includes(name) ? "Overseas" : "India"
+              }
+        );
+      });
+    }
+
+    PLAYERS.filter(
       (p) =>
         (!p.fromYear || yrNum >= p.fromYear) &&
         (!p.toYear || yrNum <= p.toYear) &&
         getPlayerTeamForYear(p, yrNum) === myTeam
-    );
+    ).forEach((p) => add({ ...p, team: myTeam }));
+
+    if (TEAM_ROSTERS[myTeam]) {
+      [...(TEAM_ROSTERS[myTeam].batters || []), ...(TEAM_ROSTERS[myTeam].bowlers || [])].forEach((rp) => {
+        if (getPlayerTeamForYear({ name: rp.name, team: myTeam }, yrNum) === myTeam) {
+          add({ name: rp.name, team: myTeam, role: rp.role || "Batter", style: rp.style || "", country: "India" });
+        }
+      });
+    }
+    return list;
   }, [myTeam, yrNum, maxRet]);
 
   if (!room) return null;
@@ -84,10 +127,14 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
             )}
             {(isHost || (room.isPublic && humanCount >= 2)) && (
               <button
-                onClick={() => socket.emit("start_league_with_ai", { code: room.code })}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-4 py-1.5 rounded-lg cursor-pointer"
+                disabled={busyAction === "starting"}
+                onClick={() => {
+                  setBusyAction("starting");
+                  socket.emit("start_league_with_ai", { code: room.code });
+                }}
+                className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold px-4 py-1.5 rounded-lg cursor-pointer"
               >
-                Start Now (Fill Remaining with AI) →
+                {busyAction === "starting" ? "Starting..." : "Start Now (Fill Remaining with AI) →"}
               </button>
             )}
             <button onClick={onLeave} className="bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
@@ -147,10 +194,14 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
             <span className="text-xs font-bold text-emerald-400">Retentions Locked ✓ Waiting for others...</span>
           ) : (
             <button
-              onClick={() => socket.emit("submit_league_retentions", { code: room.code, team: myTeam, retained: selectedRetained })}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
+              disabled={busyAction === "locking_ret"}
+              onClick={() => {
+                setBusyAction("locking_ret");
+                socket.emit("submit_league_retentions", { code: room.code, team: myTeam, retained: selectedRetained });
+              }}
+              className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
             >
-              Lock Retentions →
+              {busyAction === "locking_ret" ? "Locking..." : "Lock Retentions →"}
             </button>
           )}
         </div>
@@ -194,10 +245,14 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
           <div className="flex items-center gap-2">
             {(isHost || room.isPublic) && (
               <button
-                onClick={() => socket.emit("auto_complete_league_auction", { code: room.code })}
-                className="bg-slate-800 hover:bg-slate-700 text-indigo-300 text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
+                disabled={busyAction === "completing"}
+                onClick={() => {
+                  setBusyAction("completing");
+                  socket.emit("auto_complete_league_auction", { code: room.code });
+                }}
+                className="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-indigo-300 text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
               >
-                Auto-Complete Remaining
+                {busyAction === "completing" ? "Completing..." : "Auto-Complete Remaining"}
               </button>
             )}
             <button onClick={onLeave} className="text-xs text-rose-400 underline cursor-pointer">Leave</button>
@@ -236,13 +291,20 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
             <div className="text-xs font-semibold text-amber-300">{room.hammerMessage}</div>
           )}
 
-          <div className="pt-2">
+          <div className="pt-2 flex flex-wrap justify-center gap-3">
             <button
               disabled={!canBid}
               onClick={() => socket.emit("place_league_bid", { code: room.code, team: myTeam })}
               className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold px-6 py-2.5 rounded-xl text-xs cursor-pointer"
             >
               {isHighest ? `Leading (${myTeam}) ✓` : `Bid ₹${nextBid} Cr`}
+            </button>
+            <button
+              disabled={isHighest || (lot.passedTeams || []).includes(myTeam)}
+              onClick={() => socket.emit("pass_league_lot", { code: room.code, team: myTeam })}
+              className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-semibold px-5 py-2.5 rounded-xl text-xs cursor-pointer"
+            >
+              {(lot.passedTeams || []).includes(myTeam) ? "Passed ✓" : "Pass / Skip Lot"}
             </button>
           </div>
         </div>
@@ -374,12 +436,12 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
                   </div>
                   {m.status !== "done" && involvesMe && (
                     <div className="flex gap-2">
-                      {bothHuman && m.status !== "live" && (
+                      {m.status !== "live" && (
                         <button
                           onClick={() => socket.emit("start_live_league_match", { code: room.code, matchId: m.id })}
                           className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
                         >
-                          Play Live
+                          Play Match
                         </button>
                       )}
                       <button
