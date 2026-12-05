@@ -8,6 +8,7 @@ import {
 } from "../api/client.js";
 import { BOWLERS, getPlayerTeamForYear, getTeamsForYear, PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
 import PlayingXI from "./PlayingXI.jsx";
+import MultiplayerLeagueUI from "./MultiplayerLeagueUI.jsx";
 import {
   getBaseBattingRating,
   getBaseBowlingRating,
@@ -256,6 +257,9 @@ export default function MatchArena({
   const [privateOvers, setPrivateOvers] = useState(5);
   const [privateHostTeam, setPrivateHostTeam] = useState("CSK");
   const [privateIncludeAuction, setPrivateIncludeAuction] = useState(false);
+  const [privateBidTimer, setPrivateBidTimer] = useState(10);
+  const [privateLeagueRoom, setPrivateLeagueRoom] = useState(null);
+  const [privateLeagueTeam, setPrivateLeagueTeam] = useState("");
   const [privateCode, setPrivateCode] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [privateRoom, setPrivateRoom] = useState(null);
@@ -279,6 +283,10 @@ export default function MatchArena({
 
   // Online All State (strictly isolated from Private Room)
   const [onlineTeam, setOnlineTeam] = useState("CSK");
+  const [onlineLeagueRoom, setOnlineLeagueRoom] = useState(null);
+  const [onlineLeagueTeam, setOnlineLeagueTeam] = useState("");
+  const [onlineLeagueTeamChoice, setOnlineLeagueTeamChoice] = useState("CSK");
+  const [onlineLeagueStatus, setOnlineLeagueStatus] = useState("");
   const [onlineCode, setOnlineCode] = useState("");
   const [onlineRoom, setOnlineRoom] = useState(null);
   const [onlineRole, setOnlineRole] = useState("host");
@@ -615,6 +623,18 @@ export default function MatchArena({
       setOnlineSearching(false);
     }
 
+    function onLeagueRoomUpdate(lr) {
+      if (!lr) return;
+      const mine = Object.values(lr.franchises || {}).find((f) => !f.isAI && f.clientId === clientId);
+      if (lr.isPublic) {
+        setOnlineLeagueRoom(lr);
+        if (mine) setOnlineLeagueTeam(mine.team);
+      } else {
+        setPrivateLeagueRoom(lr);
+        if (mine) setPrivateLeagueTeam(mine.team);
+      }
+    }
+
     function onConnect() {
       setSocketStatus("connected");
       try {
@@ -637,6 +657,20 @@ export default function MatchArena({
             );
           }
         }
+        const savedLeague = sessionStorage.getItem("ipl_mern_league_room");
+        if (savedLeague) {
+          const { code } = JSON.parse(savedLeague);
+          if (code) {
+            socket.emit("join_league_room", { code: code.trim().toUpperCase(), clientId }, (res) => {
+              if (res?.ok && res.room) {
+                setPrivateLeagueRoom(res.room);
+                if (res.myTeam) setPrivateLeagueTeam(res.myTeam);
+              } else if (res && !res.ok) {
+                sessionStorage.removeItem("ipl_mern_league_room");
+              }
+            });
+          }
+        }
       } catch {}
     }
 
@@ -645,6 +679,7 @@ export default function MatchArena({
     socket.on("connect_error", () => setSocketStatus("connecting"));
     socket.on("room_created", onRoomCreated);
     socket.on("room_update", applyRoomUpdate);
+    socket.on("league_room_update", onLeagueRoomUpdate);
     socket.on("ball_result", onBallResult);
     socket.on("innings_break", applyRoomUpdate);
     socket.on("match_complete", applyRoomUpdate);
@@ -667,6 +702,20 @@ export default function MatchArena({
       setJoinCode(clean);
       ensureSocketConnected()
         .then(() => {
+          if (clean.startsWith("LG-")) {
+            socket.emit("join_league_room", { code: clean, clientId }, (res) => {
+              if (res && !res.ok) {
+                setPrivateStatus(res.message || "Auction room not found");
+              } else if (res?.ok && res.room) {
+                setPrivateLeagueRoom(res.room);
+                if (res.myTeam) setPrivateLeagueTeam(res.myTeam);
+                try {
+                  sessionStorage.setItem("ipl_mern_league_room", JSON.stringify({ code: res.room.code }));
+                } catch {}
+              }
+            });
+            return;
+          }
           socket.emit("join_room", { code: clean, playerName: userTeam || userId, clientId }, (res) => {
             if (res && !res.ok) {
               setPrivateStatus(res.message || "Room not found");
@@ -690,6 +739,7 @@ export default function MatchArena({
       socket.off("connect_error");
       socket.off("room_created", onRoomCreated);
       socket.off("room_update", applyRoomUpdate);
+      socket.off("league_room_update", onLeagueRoomUpdate);
       socket.off("ball_result", onBallResult);
       socket.off("innings_break", applyRoomUpdate);
       socket.off("match_complete", applyRoomUpdate);
@@ -1146,6 +1196,31 @@ export default function MatchArena({
     setPrivateRole("host");
     try {
       await ensureSocketConnected();
+      if (privateIncludeAuction) {
+        socket.emit(
+          "create_league_room",
+          {
+            hostTeam: privateHostTeam,
+            matchYear: privateYear,
+            matchOvers: privateOvers,
+            bidTimerSec: privateBidTimer,
+            clientId
+          },
+          (res) => {
+            if (res?.ok && res.room) {
+              setPrivateLeagueRoom(res.room);
+              setPrivateLeagueTeam(res.myTeam || privateHostTeam);
+              setPrivateStatus("");
+              try {
+                sessionStorage.setItem("ipl_mern_league_room", JSON.stringify({ code: res.room.code }));
+              } catch {}
+            } else {
+              setPrivateStatus(res?.message || "Could not create multi-player room.");
+            }
+          }
+        );
+        return;
+      }
       socket.emit(
         "create_room",
         {
@@ -1153,7 +1228,7 @@ export default function MatchArena({
           hostTeam: privateHostTeam,
           matchYear: privateYear,
           matchOvers: privateOvers,
-          includeAuction: privateIncludeAuction,
+          includeAuction: false,
           clientId
         },
         (res) => {
@@ -1178,13 +1253,28 @@ export default function MatchArena({
   async function handleJoinPrivateRoom() {
     const clean = joinCode.trim().toUpperCase();
     if (!clean) {
-      setPrivateStatus("Enter a room code (e.g. IPL-XXXX).");
+      setPrivateStatus("Enter a room code (e.g. IPL-XXXX or LG-XXXX).");
       return;
     }
     setPrivateStatus("Connecting to server...");
     setPrivateRole("guest");
     try {
       await ensureSocketConnected();
+      if (clean.startsWith("LG-")) {
+        socket.emit("join_league_room", { code: clean, clientId }, (res) => {
+          if (res && !res.ok) {
+            setPrivateStatus(res.message || "Auction room not found");
+          } else if (res?.ok && res.room) {
+            setPrivateLeagueRoom(res.room);
+            if (res.myTeam) setPrivateLeagueTeam(res.myTeam);
+            setPrivateStatus("");
+            try {
+              sessionStorage.setItem("ipl_mern_league_room", JSON.stringify({ code: res.room.code }));
+            } catch {}
+          }
+        });
+        return;
+      }
       socket.emit("join_room", { code: clean, playerName: userTeam || userId, clientId }, (res) => {
         if (res && !res.ok) {
           setPrivateStatus(res.message || "Room not found or already full");
@@ -1200,6 +1290,42 @@ export default function MatchArena({
       });
     } catch (err) {
       setPrivateStatus(err.message);
+    }
+  }
+
+  async function handleFindOnlineLeague() {
+    setOnlineLeagueStatus("Connecting to server...");
+    try {
+      await ensureSocketConnected();
+      setOnlineLeagueStatus("Joining Online Auction & Season lobby...");
+      socket.emit("find_online_league", { team: onlineLeagueTeamChoice, matchOvers: 5, clientId }, (res) => {
+        if (res?.ok && res.room) {
+          setOnlineLeagueRoom(res.room);
+          if (res.myTeam) setOnlineLeagueTeam(res.myTeam);
+          setOnlineLeagueStatus("");
+        } else {
+          setOnlineLeagueStatus(res?.message || "Could not join online auction.");
+        }
+      });
+    } catch (err) {
+      setOnlineLeagueStatus(err.message);
+    }
+  }
+
+  function handleLeaveLeagueRoom(isPublic) {
+    const r = isPublic ? onlineLeagueRoom : privateLeagueRoom;
+    if (r?.code) socket.emit("leave_league_room", { code: r.code, clientId });
+    if (isPublic) {
+      setOnlineLeagueRoom(null);
+      setOnlineLeagueTeam("");
+      setOnlineLeagueStatus("");
+    } else {
+      setPrivateLeagueRoom(null);
+      setPrivateLeagueTeam("");
+      setPrivateStatus("");
+      try {
+        sessionStorage.removeItem("ipl_mern_league_room");
+      } catch {}
     }
   }
 
@@ -1682,7 +1808,8 @@ export default function MatchArena({
           <div className="flex flex-wrap gap-2">
             <button onClick={() => { setMode("solo"); setPrivateStatus(""); setOnlineStatus(""); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "solo" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>1. Solo (vs AI)</button>
             <button onClick={() => { setMode("private"); setPrivateStatus(""); setOnlineStatus(""); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "private" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>2. Private Room (Code &amp; QR)</button>
-            <button onClick={() => { setMode("online"); setPrivateStatus(""); setOnlineStatus(""); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "online" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>3. Online All</button>
+            <button onClick={() => { setMode("online"); setPrivateStatus(""); setOnlineStatus(""); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "online" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"}`}>3. Online All (Quick Match)</button>
+            <button onClick={() => { setMode("online_auction"); setPrivateStatus(""); setOnlineStatus(""); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${mode === "online_auction" ? "bg-amber-600 text-white" : "bg-slate-800 text-slate-300"}`}>4. Online Auction &amp; Season</button>
           </div>
         )}
 
@@ -2099,107 +2226,129 @@ export default function MatchArena({
 
       {mode === "private" && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-950 border border-slate-800 rounded-xl p-4">
-            <div className="space-y-2.5 w-full sm:w-auto">
-              {!privateRoom ? (
-                <div className="space-y-2.5">
+          {privateLeagueRoom ? (
+            <MultiplayerLeagueUI
+              room={privateLeagueRoom}
+              myTeam={privateLeagueTeam}
+              clientId={clientId}
+              onLeave={() => handleLeaveLeagueRoom(false)}
+            />
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-950 border border-slate-800 rounded-xl p-4">
+                <div className="space-y-2.5 w-full sm:w-auto">
+                  {!privateRoom ? (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={privateYear}
+                          onChange={(e) => {
+                            const yr = e.target.value;
+                            setPrivateYear(yr);
+                            const valid = getTeamsForYear(yr);
+                            if (!valid.includes(privateHostTeam)) setPrivateHostTeam(valid[0]);
+                          }}
+                          className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
+                        >
+                          {Array.from({ length: 2026 - 2008 + 1 }, (_, i) => String(2026 - i)).map((yr) => (
+                            <option key={yr} value={yr}>IPL {yr}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={privateHostTeam}
+                          onChange={(e) => setPrivateHostTeam(e.target.value)}
+                          className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
+                        >
+                          {getTeamsForYear(privateYear).map((t) => (
+                            <option key={t} value={t}>Host: {t}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={privateOvers}
+                          onChange={(e) => setPrivateOvers(Number(e.target.value))}
+                          className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
+                        >
+                          <option value={5}>5 Overs</option>
+                          <option value={20}>20 Overs</option>
+                        </select>
+                        <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={privateIncludeAuction}
+                            onChange={(e) => setPrivateIncludeAuction(e.target.checked)}
+                            className="rounded border-slate-700"
+                          />
+                          Multi-Player Auction &amp; Season
+                        </label>
+                        {privateIncludeAuction && (
+                          <select
+                            value={privateBidTimer}
+                            onChange={(e) => setPrivateBidTimer(Number(e.target.value))}
+                            className="bg-slate-900 border border-amber-500/50 rounded-lg px-2 py-1.5 text-xs text-amber-300"
+                          >
+                            <option value={5}>Bid Timer: 5s</option>
+                            <option value={10}>Bid Timer: 10s</option>
+                            <option value={20}>Bid Timer: 20s</option>
+                          </select>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button onClick={handleCreatePrivateRoom} className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
+                          Create Private Room
+                        </button>
+                        <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="IPL-XXXX / LG-XXXX" className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs uppercase w-36" />
+                        <button onClick={handleJoinPrivateRoom} className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
+                          Join
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-amber-300 font-mono font-bold">Room Code: {privateCode}</span>
+                        <button onClick={handleCopyShareLink} className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1 rounded-lg cursor-pointer">
+                          {copiedLink ? "Copied Link!" : "Copy Join Link"}
+                        </button>
+                        <button onClick={handleLeavePrivateRoom} className="bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-semibold px-3 py-1 rounded-lg cursor-pointer">
+                          Cancel / Leave Room
+                        </button>
+                      </div>
+                      <div className="text-xs text-slate-300">
+                        {privateRoom.status === "waiting" ? "Waiting for friend to join..." : `Connected: ${privateRoom.hostName} vs ${privateRoom.guestName}`}
+                      </div>
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      value={privateYear}
-                      onChange={(e) => {
-                        const yr = e.target.value;
-                        setPrivateYear(yr);
-                        const valid = getTeamsForYear(yr);
-                        if (!valid.includes(privateHostTeam)) setPrivateHostTeam(valid[0]);
-                      }}
-                      className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
-                    >
-                      {Array.from({ length: 2026 - 2008 + 1 }, (_, i) => String(2026 - i)).map((yr) => (
-                        <option key={yr} value={yr}>IPL {yr}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={privateHostTeam}
-                      onChange={(e) => setPrivateHostTeam(e.target.value)}
-                      className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
-                    >
-                      {getTeamsForYear(privateYear).map((t) => (
-                        <option key={t} value={t}>Host: {t}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={privateOvers}
-                      onChange={(e) => setPrivateOvers(Number(e.target.value))}
-                      className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
-                    >
-                      <option value={5}>5 Overs</option>
-                      <option value={20}>20 Overs</option>
-                    </select>
-                    <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={privateIncludeAuction}
-                        onChange={(e) => setPrivateIncludeAuction(e.target.checked)}
-                        className="rounded border-slate-700"
-                      />
-                      Include Mini/Mega Auction
-                    </label>
+                    {!privateRoom && (
+                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                        socketStatus === "connected"
+                          ? "bg-emerald-950/50 border-emerald-500/40 text-emerald-300"
+                          : "bg-amber-950/50 border-amber-500/40 text-amber-300"
+                      }`}>
+                        {socketStatus === "connected" ? "Server Connected ✓" : socketStatus === "connecting" ? "Connecting to server..." : "Server Idle (auto-connects)"}
+                      </span>
+                    )}
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button onClick={handleCreatePrivateRoom} className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
-                      Create Private Room
-                    </button>
-                    <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="IPL-XXXX" className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs uppercase w-28" />
-                    <button onClick={handleJoinPrivateRoom} className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer">
-                      Join
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-amber-300 font-mono font-bold">Room Code: {privateCode}</span>
-                    <button onClick={handleCopyShareLink} className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1 rounded-lg cursor-pointer">
-                      {copiedLink ? "Copied Link!" : "Copy Join Link"}
-                    </button>
-                    <button onClick={handleLeavePrivateRoom} className="bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-semibold px-3 py-1 rounded-lg cursor-pointer">
-                      Cancel / Leave Room
-                    </button>
-                  </div>
-                  <div className="text-xs text-slate-300">
-                    {privateRoom.status === "waiting" ? "Waiting for friend to join..." : `Connected: ${privateRoom.hostName} vs ${privateRoom.guestName}`}
-                  </div>
-                </div>
-              )}
-              <div className="flex flex-wrap items-center gap-2">
-                {!privateRoom && (
-                  <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
-                    socketStatus === "connected"
-                      ? "bg-emerald-950/50 border-emerald-500/40 text-emerald-300"
-                      : "bg-amber-950/50 border-amber-500/40 text-amber-300"
-                  }`}>
-                    {socketStatus === "connected" ? "Server Connected ✓" : socketStatus === "connecting" ? "Connecting to server..." : "Server Idle (auto-connects)"}
-                  </span>
-                )}
-              </div>
-              {privateStatus && !privateRoom && (
-                <div className="flex flex-wrap items-center gap-2 text-xs text-rose-400">
-                  <span>{privateStatus}</span>
-                  {privateStatus.includes("Retry") && (
-                    <button
-                      onClick={() => (joinCode.trim() ? handleJoinPrivateRoom() : handleCreatePrivateRoom())}
-                      className="bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer"
-                    >
-                      Retry
-                    </button>
+                  {privateStatus && !privateRoom && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-rose-400">
+                      <span>{privateStatus}</span>
+                      {privateStatus.includes("Retry") && (
+                        <button
+                          onClick={() => (joinCode.trim() ? handleJoinPrivateRoom() : handleCreatePrivateRoom())}
+                          className="bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer"
+                        >
+                          Retry
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
-            {privateRoom && privateCode && <div ref={qrRef} className="bg-white p-2 rounded-lg shrink-0" />}
-          </div>
+                {privateRoom && privateCode && <div ref={qrRef} className="bg-white p-2 rounded-lg shrink-0" />}
+              </div>
 
-          {privateRoom && renderMultiplayerMatch(privateRoom, privateRole, privateCooldown, handleLeavePrivateRoom, false)}
+              {privateRoom && renderMultiplayerMatch(privateRoom, privateRole, privateCooldown, handleLeavePrivateRoom, false)}
+            </>
+          )}
         </div>
       )}
 
@@ -2236,6 +2385,40 @@ export default function MatchArena({
           </div>
 
           {onlineRoom && renderMultiplayerMatch(onlineRoom, onlineRole, onlineCooldown, handleCancelOrLeaveOnline, true)}
+        </div>
+      )}
+
+      {mode === "online_auction" && (
+        <div className="space-y-4">
+          {onlineLeagueRoom ? (
+            <MultiplayerLeagueUI
+              room={onlineLeagueRoom}
+              myTeam={onlineLeagueTeam}
+              clientId={clientId}
+              onLeave={() => handleLeaveLeagueRoom(true)}
+            />
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950 border border-amber-500/40 rounded-xl p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={onlineLeagueTeamChoice}
+                  onChange={(e) => setOnlineLeagueTeamChoice(e.target.value)}
+                  className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-semibold"
+                >
+                  {TEAMS.map((t) => <option key={t} value={t}>Team: {t} (2025/26)</option>)}
+                </select>
+                <button
+                  onClick={handleFindOnlineLeague}
+                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
+                >
+                  Join Online Auction &amp; Season (10s Bids)
+                </button>
+              </div>
+              <div className="text-xs text-slate-300">
+                {onlineLeagueStatus || "Join a 10-team online lobby (auto-fills remaining teams with AI)."}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

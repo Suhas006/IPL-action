@@ -13,6 +13,7 @@ const roomRoutes = require("./routes/roomRoutes");
 const seasonRoutes = require("./routes/seasonRoutes");
 const predictionRoutes = require("./routes/predictionRoutes");
 const { applyBallToRoom, createInningsState } = require("./utils/cricketEngine");
+const { registerLeagueHandlers } = require("./leagueHandlers");
 
 const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
   .split(",")
@@ -547,6 +548,8 @@ io.on("connection", (socket) => {
     }
   });
 });
+
+registerLeagueHandlers(io);
 
 const PORT = process.env.PORT || 5000;
 connectDB().then(async () => {
