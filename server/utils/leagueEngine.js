@@ -41,19 +41,74 @@ const PLAYER_TENURES = {
 
 function getPlayerTeamForYear(player, year) {
   const y = Number(year || 2025);
+  const validSet = new Set(getTeamsForYear(y));
   const key = String(player?.name || "").trim().toLowerCase();
   const tenures = PLAYER_TENURES[key];
   if (tenures) {
     const m = tenures.find(([f, t]) => y >= f && y <= t);
-    if (m) return m[2];
+    if (m) return validSet.has(m[2]) ? m[2] : "";
   }
   const base = player?.team || "";
-  if (y <= 2018 && base === "DC") return "DD";
-  if (y >= 2019 && base === "DD") return "DC";
-  if (y <= 2020 && base === "PBKS") return "KXIP";
-  if (y >= 2021 && base === "KXIP") return "PBKS";
-  if (y <= 2012 && base === "SRH") return "DCH";
-  return base;
+  let resolved = base;
+  if (y <= 2018 && base === "DC") resolved = "DD";
+  else if (y >= 2019 && base === "DD") resolved = "DC";
+  else if (y <= 2020 && base === "PBKS") resolved = "KXIP";
+  else if (y >= 2021 && base === "KXIP") resolved = "PBKS";
+  else if (y <= 2012 && base === "SRH") resolved = "DCH";
+  return validSet.has(resolved) ? resolved : "";
+}
+
+const AUCTION_SET_ORDER = [
+  "Marquee Players",
+  "Capped Wicket-Keepers",
+  "Capped Indian Batters",
+  "Capped Indian All-Rounders",
+  "Capped Indian Bowlers",
+  "Overseas Stars",
+  "Uncapped Indian Players"
+];
+
+const MARQUEE_NAMES = new Set([
+  "virat kohli", "jasprit bumrah", "ms dhoni", "rohit sharma", "rashid khan",
+  "pat cummins", "jos buttler", "mitchell starc", "andre russell", "sunil narine",
+  "david warner", "chris gayle", "ab de villiers", "rishabh pant", "shreyas iyer",
+  "hardik pandya", "suryakumar yadav", "ravindra jadeja", "sanju samson",
+  "kl rahul", "shubman gill", "yuzvendra chahal"
+]);
+
+const UNCAPPED_NAMES = new Set([
+  "vaibhav suryavanshi", "priyansh arya", "ashutosh sharma", "abishek porel",
+  "shashank singh", "prabhsimran singh", "ayush badoni", "naman dhir",
+  "suyash sharma", "vaibhav arora", "ramandeep singh", "harshit rana",
+  "mohsin khan", "tushar deshpande", "abhinav manohar", "arjun tendulkar"
+]);
+
+function assignAuctionSet(player) {
+  const nameKey = String(player?.name || "").trim().toLowerCase();
+  const isUncapped = player?.capped === false || UNCAPPED_NAMES.has(nameKey);
+  if (MARQUEE_NAMES.has(nameKey)) return { capped: !isUncapped, auctionSet: "Marquee Players" };
+  if (player?.country && player.country !== "India") return { capped: !isUncapped, auctionSet: "Overseas Stars" };
+  if (isUncapped) return { capped: false, auctionSet: "Uncapped Indian Players" };
+  if (player?.role === "WK-Batter") return { capped: true, auctionSet: "Capped Wicket-Keepers" };
+  if (player?.role === "All-Rounder") return { capped: true, auctionSet: "Capped Indian All-Rounders" };
+  if (player?.role === "Bowler") return { capped: true, auctionSet: "Capped Indian Bowlers" };
+  return { capped: true, auctionSet: "Capped Indian Batters" };
+}
+
+function buildSetOrderedPool(players = []) {
+  const buckets = new Map(AUCTION_SET_ORDER.map((s) => [s, []]));
+  players.forEach((p) => {
+    const meta = assignAuctionSet(p);
+    const enriched = { ...p, capped: meta.capped, auctionSet: meta.auctionSet };
+    (buckets.get(meta.auctionSet) || buckets.get("Capped Indian Batters")).push(enriched);
+  });
+  const ordered = [];
+  AUCTION_SET_ORDER.forEach((setName) => {
+    const arr = buckets.get(setName) || [];
+    arr.sort(() => Math.random() - 0.5);
+    ordered.push(...arr);
+  });
+  return ordered;
 }
 
 const EXTRA_REAL_PLAYERS = [
@@ -348,6 +403,9 @@ function createLiveLeagueMatchState(homeTeam, awayTeam, franchises, overs = 5) {
 module.exports = {
   MEGA_YEARS,
   RETENTION_SLABS,
+  AUCTION_SET_ORDER,
+  assignAuctionSet,
+  buildSetOrderedPool,
   getTeamsForYear,
   getPlayerTeamForYear,
   getEraPool,

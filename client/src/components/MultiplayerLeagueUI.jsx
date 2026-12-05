@@ -9,6 +9,9 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
   const [nowMs, setNowMs] = useState(Date.now());
   const [copied, setCopied] = useState(false);
   const [busyAction, setBusyAction] = useState("");
+  const [auctionTab, setAuctionTab] = useState("pool"); // "pool" | "mysquad" | "teams"
+  const [poolCat, setPoolCat] = useState("All");
+  const [viewTeam, setViewTeam] = useState("");
   const qrRef = useRef(null);
 
   useEffect(() => {
@@ -97,6 +100,10 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
     setSelectedRetained((prev) => {
       if (prev.some((x) => x.name === player.name)) return prev.filter((x) => x.name !== player.name);
       if (prev.length >= maxRet) return prev;
+      const startPurse = [2008, 2011, 2014, 2018, 2022, 2025].includes(yrNum) ? 120 : 65;
+      const nextCost = prev.reduce((s, _p, i) => s + (RETENTION_SLABS[i] || 4), 0) + (RETENTION_SLABS[prev.length] || 4);
+      const reserveAfter = Math.max(0, 15 - (prev.length + 1)) * 0.5;
+      if (startPurse - nextCost < reserveAfter) return prev;
       return [...prev, player];
     });
   }
@@ -234,13 +241,17 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
     const isConfirming = lot.confirmSecondsLeft !== null && lot.confirmSecondsLeft !== undefined;
     const nextBid = lot.highestBidderTeam ? +(lot.currentBid + 0.5).toFixed(1) : lot.basePrice;
     const isHighest = lot.highestBidderTeam === myTeam;
-    const canBid = !isHighest && myFranchise && (myFranchise.squad?.length || 0) < 15 && myFranchise.purse >= nextBid;
+    const myReserve = Math.max(0, 15 - (myFranchise?.squad?.length || 0) - 1) * 0.5;
+    const maxSpendable = Math.max(0, +((myFranchise?.purse || 0) - myReserve).toFixed(1));
+    const canBid = !isHighest && myFranchise && (myFranchise.squad?.length || 0) < 15 && nextBid <= maxSpendable;
+    const activeTeamSet = new Set(room.activeTeams || []);
+    const showTeamTag = lot.player.team && activeTeamSet.has(lot.player.team);
 
     return (
       <div className="bg-slate-950 border border-amber-500/40 rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div className="text-xs font-bold uppercase text-amber-300">
-            Live Timed Auction • Your Team: {myTeam} (₹{myFranchise?.purse?.toFixed(1)} Cr • {myFranchise?.squad?.length || 0}/15)
+            Live Timed Auction • {myTeam} (Purse: ₹{myFranchise?.purse?.toFixed(1)} Cr • Max Bid: ₹{maxSpendable.toFixed(1)} Cr • {myFranchise?.squad?.length || 0}/15)
           </div>
           <div className="flex items-center gap-2">
             {(isHost || room.isPublic) && (
@@ -260,12 +271,17 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
         </div>
 
         <div className="bg-slate-900 border border-slate-700 rounded-2xl p-5 text-center space-y-3">
+          {lot.setAnnouncement && (
+            <div className="bg-indigo-950/70 border border-indigo-500/40 rounded-xl px-3 py-1.5 text-xs font-extrabold text-indigo-200 tracking-wide">
+              {lot.setAnnouncement}
+            </div>
+          )}
           <div className="text-[11px] uppercase tracking-wider text-slate-400">
-            Lot #{(room.auctionIdx || 0) + 1} • Base ₹{lot.basePrice} Cr
+            {lot.auctionSet || "Auction Set"} • Lot #{(room.auctionIdx || 0) + 1} • Base ₹{lot.basePrice} Cr
           </div>
           <div className="text-2xl font-extrabold text-white">{lot.player.name}</div>
           <div className="text-xs text-indigo-300">
-            {lot.player.role} • {lot.player.country} {lot.player.team ? `• ${lot.player.team}` : ""}
+            {lot.player.role} • {lot.player.country} {showTeamTag ? `• ${lot.player.team}` : ""}
           </div>
 
           <div className="flex flex-wrap justify-center items-center gap-4 pt-2">
@@ -319,6 +335,105 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
               </div>
             );
           })}
+        </div>
+
+        {/* Separate Auction Pool & Squads Panel */}
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
+            <button
+              onClick={() => setAuctionTab("pool")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${auctionTab === "pool" ? "bg-indigo-600 text-white" : "bg-slate-950 text-slate-300"}`}
+            >
+              Auction Pool ({(room.auctionPool || []).length})
+            </button>
+            <button
+              onClick={() => setAuctionTab("mysquad")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${auctionTab === "mysquad" ? "bg-emerald-600 text-white" : "bg-slate-950 text-slate-300"}`}
+            >
+              My Squad ({myFranchise?.squad?.length || 0}/15)
+            </button>
+            <button
+              onClick={() => {
+                setAuctionTab("teams");
+                if (!viewTeam && room.activeTeams?.length) setViewTeam(room.activeTeams[0]);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${auctionTab === "teams" ? "bg-amber-600 text-white" : "bg-slate-950 text-slate-300"}`}
+            >
+              Team Squads
+            </button>
+          </div>
+
+          {auctionTab === "pool" && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap gap-1.5">
+                {["All", "Marquee Players", "Capped Wicket-Keepers", "Capped Indian Batters", "Capped Indian All-Rounders", "Capped Indian Bowlers", "Overseas Stars", "Uncapped Indian Players"].map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setPoolCat(cat)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${poolCat === cat ? "bg-indigo-500 text-white" : "bg-slate-950 text-slate-400"}`}
+                  >
+                    {cat.replace("Capped Indian ", "").replace(" Players", "")}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+                {(room.auctionPool || [])
+                  .filter((p) => poolCat === "All" || p.auctionSet === poolCat)
+                  .map((p, idx) => (
+                    <div key={`${p.name}-${idx}`} className="bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-white truncate">{p.name}</div>
+                        <div className="text-[10px] text-slate-400">{p.role} • {p.country}</div>
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${p.lotStatus === "sold" ? "bg-emerald-950 text-emerald-300" : p.lotStatus === "unsold" ? "bg-rose-950 text-rose-300" : "bg-slate-800 text-slate-300"}`}>
+                        {p.lotStatus === "sold" ? `${p.soldTo} ₹${p.soldPrice}Cr` : p.lotStatus === "unsold" ? "UNSOLD" : `₹${p.price || 1.5}Cr`}
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          {auctionTab === "mysquad" && (
+            <div className="flex flex-wrap gap-1.5">
+              {(myFranchise?.squad || []).length === 0 ? (
+                <p className="text-xs text-slate-400">No players drafted yet.</p>
+              ) : (
+                myFranchise.squad.map((p, i) => (
+                  <span key={`${p.name}-${i}`} className="text-[11px] bg-slate-950 border border-slate-700 text-slate-200 px-2.5 py-1 rounded-lg">
+                    {p.name} ({p.role} • {p.country}) • {p.retained ? `Retained ₹${p.paid}Cr` : `₹${p.paid || p.price}Cr`}
+                  </span>
+                ))
+              )}
+            </div>
+          )}
+
+          {auctionTab === "teams" && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap gap-1.5">
+                {(room.activeTeams || []).map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setViewTeam(t)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${viewTeam === t ? "bg-amber-500 text-slate-950" : "bg-slate-950 text-slate-300"}`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(franchises[viewTeam]?.squad || []).length === 0 ? (
+                  <p className="text-xs text-slate-400">No players bought yet for {viewTeam}.</p>
+                ) : (
+                  franchises[viewTeam].squad.map((p, i) => (
+                    <span key={`${p.name}-${i}`} className="text-[11px] bg-slate-950 border border-slate-700 text-slate-200 px-2.5 py-1 rounded-lg">
+                      {p.name} ({p.role}) • ₹{p.paid || p.price}Cr
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );

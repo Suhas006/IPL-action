@@ -5,6 +5,7 @@ const {
   getStartingPurse,
   getMaxRetentions,
   RETENTION_SLABS,
+  buildSetOrderedPool,
   runAIRetentions,
   pickAutoXI,
   buildRoundRobinSchedule,
@@ -46,17 +47,25 @@ function canTeamAfford(franchise, bid, player) {
   const squad = franchise.squad || [];
   if (squad.length >= 15) return false;
   if (player.country && player.country !== "India" && countOverseas(squad) >= 4) return false;
-  const minReserve = Math.max(0, 11 - squad.length - 1) * 0.5;
+  const minReserve = Math.max(0, 15 - squad.length - 1) * 0.5;
   return franchise.purse - bid >= minReserve;
 }
 
-function createLotFromPool(pool, idx, bidTimerSec) {
+function createLotFromPool(pool, idx, bidTimerSec, matchYear = "2025") {
   if (!pool[idx]) return null;
   const p = pool[idx];
   const base = Number(p.price) || 1.5;
   const aiMax = +(base + 2.5 + Math.floor(Math.random() * 10) * 0.5).toFixed(1);
+  const prevSet = idx > 0 ? pool[idx - 1]?.auctionSet : null;
+  const currSet = p.auctionSet || "Marquee Players";
+  const setAnnouncement =
+    idx === 0 || prevSet !== currSet
+      ? `📢 NEXT SET: ${currSet.toUpperCase()} (${matchYear})`
+      : "";
   return {
     player: p,
+    auctionSet: currSet,
+    setAnnouncement,
     basePrice: base,
     currentBid: base,
     highestBidderTeam: "",
@@ -207,10 +216,19 @@ function registerLeagueHandlers(io) {
             if (winnerTeam && franchises[winnerTeam]) {
               franchises[winnerTeam].purse = +(franchises[winnerTeam].purse - lot.currentBid).toFixed(1);
               franchises[winnerTeam].squad.push({ ...lot.player, paid: lot.currentBid, retained: false });
+              if (room.auctionPool?.[room.auctionIdx]) {
+                room.auctionPool[room.auctionIdx] = {
+                  ...room.auctionPool[room.auctionIdx],
+                  lotStatus: "sold",
+                  soldTo: winnerTeam,
+                  soldPrice: lot.currentBid
+                };
+                room.markModified("auctionPool");
+              }
               room.hammerMessage = `SOLD! ${lot.player.name} → ${winnerTeam} for ₹${lot.currentBid} Cr!`;
             }
             const nextIdx = room.auctionIdx + 1;
-            const nextLot = createLotFromPool(room.auctionPool, nextIdx, room.bidTimerSec);
+            const nextLot = createLotFromPool(room.auctionPool, nextIdx, room.bidTimerSec, room.matchYear);
             if (!nextLot) {
               finalizeAuctionAndStartXI(room);
               clearInterval(timer);
@@ -244,9 +262,16 @@ function registerLeagueHandlers(io) {
           }
 
           if (lot.mainSecondsLeft <= 0 && !lot.highestBidderTeam) {
+            if (room.auctionPool?.[room.auctionIdx]) {
+              room.auctionPool[room.auctionIdx] = {
+                ...room.auctionPool[room.auctionIdx],
+                lotStatus: "unsold"
+              };
+              room.markModified("auctionPool");
+            }
             room.hammerMessage = `UNSOLD: ${lot.player.name}`;
             const nextIdx = room.auctionIdx + 1;
-            const nextLot = createLotFromPool(room.auctionPool, nextIdx, room.bidTimerSec);
+            const nextLot = createLotFromPool(room.auctionPool, nextIdx, room.bidTimerSec, room.matchYear);
             if (!nextLot) {
               finalizeAuctionAndStartXI(room);
               clearInterval(timer);
@@ -280,14 +305,14 @@ function registerLeagueHandlers(io) {
     const code = room.code;
     clearLeagueTimers(code);
     const retainedNames = runAIRetentions(room.franchises, room.matchYear);
-    const pool = getEraPool(room.matchYear)
-      .filter((p) => !retainedNames.has(String(p.name).toLowerCase()))
-      .sort(() => Math.random() - 0.5);
+    const pool = buildSetOrderedPool(
+      getEraPool(room.matchYear).filter((p) => !retainedNames.has(String(p.name).toLowerCase()))
+    );
     room.auctionPool = pool;
     room.auctionIdx = 0;
     room.phase = "auction";
     room.phaseDeadline = 0;
-    room.currentLot = createLotFromPool(pool, 0, room.bidTimerSec);
+    room.currentLot = createLotFromPool(pool, 0, room.bidTimerSec, room.matchYear);
     room.hammerMessage = "Auction Live! Place your bids.";
     room.markModified("franchises");
     room.markModified("auctionPool");
@@ -618,13 +643,16 @@ function registerLeagueHandlers(io) {
 
       const maxRet = getMaxRetentions(room.matchYear);
       const valid = Array.isArray(retained) ? retained.slice(0, maxRet) : [];
-      let cost = 0;
-      const chosen = valid.map((p, idx) => {
-        const slab = RETENTION_SLABS[idx] || 4;
-        cost += slab;
-        return { ...p, paid: slab, retained: true };
-      });
       const startPurse = getStartingPurse(room.matchYear);
+      let cost = 0;
+      const chosen = [];
+      for (let idx = 0; idx < valid.length; idx++) {
+        const slab = RETENTION_SLABS[idx] || 4;
+        const reserveAfter = Math.max(0, 15 - (chosen.length + 1)) * 0.5;
+        if (startPurse - (cost + slab) < reserveAfter) break;
+        cost += slab;
+        chosen.push({ ...valid[idx], paid: slab, retained: true });
+      }
       room.franchises[team].retained = chosen;
       room.franchises[team].squad = [...chosen];
       room.franchises[team].purse = Math.max(0, +(startPurse - cost).toFixed(1));
@@ -676,9 +704,13 @@ function registerLeagueHandlers(io) {
       const humanTeams = Object.values(room.franchises).filter((f) => !f.isAI).map((f) => f.team);
       const allHumansPassed = humanTeams.every((t) => passed.has(t));
       if (allHumansPassed && !lot.highestBidderTeam) {
+        if (room.auctionPool?.[room.auctionIdx]) {
+          room.auctionPool[room.auctionIdx] = { ...room.auctionPool[room.auctionIdx], lotStatus: "unsold" };
+          room.markModified("auctionPool");
+        }
         room.hammerMessage = `UNSOLD (All Passed): ${lot.player.name}`;
         const nextIdx = room.auctionIdx + 1;
-        const nextLot = createLotFromPool(room.auctionPool, nextIdx, room.bidTimerSec);
+        const nextLot = createLotFromPool(room.auctionPool, nextIdx, room.bidTimerSec, room.matchYear);
         if (!nextLot) {
           finalizeAuctionAndStartXI(room);
           clearLeagueTimers(cleanCode);
@@ -841,16 +873,30 @@ function registerLeagueHandlers(io) {
 
     socket.on("leave_league_room", async ({ code, clientId = "" } = {}) => {
       const cleanCode = String(code || socket.data.leagueCode || "").trim().toUpperCase();
+      socket.data.leagueCode = null;
       if (!cleanCode) return;
       socket.leave(cleanCode);
       const room = await LeagueRoom.findOne({ code: cleanCode });
       if (!room) return;
       const cid = String(clientId || socket.data.leagueClientId || "");
+      const isHostLeaving = room.hostClientId && room.hostClientId === cid;
+      if (room.phase === "lobby") {
+        Object.keys(room.franchises || {}).forEach((t) => {
+          if (!room.franchises[t].isAI && room.franchises[t].clientId === cid) {
+            delete room.franchises[t];
+          }
+        });
+        room.markModified("franchises");
+      }
       const activeHumans = Object.values(room.franchises || {}).filter((f) => !f.isAI && f.clientId !== cid);
-      if (activeHumans.length === 0) {
+      if (isHostLeaving || activeHumans.length === 0) {
         clearLeagueTimers(cleanCode);
         room.status = "finished";
         await room.save();
+        io.to(cleanCode).emit("league_room_closed", { code: cleanCode, message: isHostLeaving ? "Host closed the room." : "Room closed." });
+      } else {
+        await room.save();
+        io.to(cleanCode).emit("league_room_update", room);
       }
     });
 

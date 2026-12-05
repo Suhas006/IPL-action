@@ -635,6 +635,24 @@ export default function MatchArena({
       }
     }
 
+    function onLeagueRoomClosed({ code, message }) {
+      setPrivateLeagueRoom((prev) => {
+        if (prev && prev.code === code) {
+          setPrivateStatus(message || "Room closed.");
+          try { sessionStorage.removeItem("ipl_mern_league_room"); } catch {}
+          return null;
+        }
+        return prev;
+      });
+      setOnlineLeagueRoom((prev) => {
+        if (prev && prev.code === code) {
+          setOnlineLeagueStatus(message || "Room closed.");
+          return null;
+        }
+        return prev;
+      });
+    }
+
     function onConnect() {
       setSocketStatus("connected");
       try {
@@ -680,6 +698,7 @@ export default function MatchArena({
     socket.on("room_created", onRoomCreated);
     socket.on("room_update", applyRoomUpdate);
     socket.on("league_room_update", onLeagueRoomUpdate);
+    socket.on("league_room_closed", onLeagueRoomClosed);
     socket.on("ball_result", onBallResult);
     socket.on("innings_break", applyRoomUpdate);
     socket.on("match_complete", applyRoomUpdate);
@@ -740,6 +759,7 @@ export default function MatchArena({
       socket.off("room_created", onRoomCreated);
       socket.off("room_update", applyRoomUpdate);
       socket.off("league_room_update", onLeagueRoomUpdate);
+      socket.off("league_room_closed", onLeagueRoomClosed);
       socket.off("ball_result", onBallResult);
       socket.off("innings_break", applyRoomUpdate);
       socket.off("match_complete", applyRoomUpdate);
@@ -1195,6 +1215,13 @@ export default function MatchArena({
     setPrivateStatus("Connecting to server...");
     setPrivateRole("host");
     try {
+      sessionStorage.removeItem("ipl_mern_league_room");
+      sessionStorage.removeItem("ipl_mern_private_room");
+      if (window.location.search.includes("room=")) {
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    } catch {}
+    try {
       await ensureSocketConnected();
       if (privateIncludeAuction) {
         socket.emit(
@@ -1323,8 +1350,12 @@ export default function MatchArena({
       setPrivateLeagueRoom(null);
       setPrivateLeagueTeam("");
       setPrivateStatus("");
+      setJoinCode("");
       try {
         sessionStorage.removeItem("ipl_mern_league_room");
+        if (window.location.search.includes("room=")) {
+          window.history.replaceState({}, "", window.location.pathname);
+        }
       } catch {}
     }
   }
@@ -1333,6 +1364,9 @@ export default function MatchArena({
     if (privateCode) socket.emit("leave_room", { code: privateCode });
     try {
       sessionStorage.removeItem("ipl_mern_private_room");
+      if (window.location.search.includes("room=")) {
+        window.history.replaceState({}, "", window.location.pathname);
+      }
     } catch {}
     setPrivateRoom(null);
     setPrivateCode("");
