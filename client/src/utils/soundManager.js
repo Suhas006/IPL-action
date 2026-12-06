@@ -1,6 +1,8 @@
 const MUTE_KEY = "ipl_mern_muted";
 
 let audioCtx = null;
+let masterBus = null;
+let stadiumDelaySend = null;
 let currentHtmlAudio = null;
 let activeNodes = [];
 let activeTimers = [];
@@ -32,6 +34,35 @@ function getAudioContext() {
   if (!Ctx) return null;
   if (!audioCtx) {
     audioCtx = new Ctx();
+    const compressor = audioCtx.createDynamicsCompressor();
+    compressor.threshold.value = -14;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 6;
+    compressor.attack.value = 0.005;
+    compressor.release.value = 0.18;
+
+    masterBus = audioCtx.createGain();
+    masterBus.gain.value = 0.35; // Balanced master gain so mobile speakers never distort
+    masterBus.connect(compressor);
+    compressor.connect(audioCtx.destination);
+
+    // Subtle stadium reverb/echo send
+    const delay = audioCtx.createDelay(1.0);
+    delay.delayTime.value = 0.19;
+    const fb = audioCtx.createGain();
+    fb.gain.value = 0.24;
+    const damp = audioCtx.createBiquadFilter();
+    damp.type = "lowpass";
+    damp.frequency.value = 1500;
+    const wet = audioCtx.createGain();
+    wet.gain.value = 0.28;
+
+    delay.connect(damp);
+    damp.connect(fb);
+    fb.connect(delay);
+    damp.connect(wet);
+    wet.connect(masterBus);
+    stadiumDelaySend = delay;
   }
   if (audioCtx.state === "suspended") {
     audioCtx.resume().catch(() => {});
@@ -58,82 +89,161 @@ export function stopMatchAnthem() {
   }
 }
 
-function scheduleTone(ctx, { freq, startTime, duration, type = "sawtooth", gain = 0.12, slideTo = null }) {
+function scheduleBrassHorn(ctx, { freq, startTime, duration, gain = 0.22 }) {
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.Q.value = 2.2;
+  filter.frequency.setValueAtTime(800, startTime);
+  filter.frequency.exponentialRampToValueAtTime(2200, startTime + Math.min(0.14, duration * 0.4));
+  filter.frequency.exponentialRampToValueAtTime(1100, startTime + duration);
+
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.001, startTime);
+  env.gain.linearRampToValueAtTime(gain, startTime + 0.05);
+  env.gain.setValueAtTime(gain * 0.85, startTime + Math.max(0.06, duration - 0.08));
+  env.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+  filter.connect(env);
+  env.connect(masterBus);
+  if (stadiumDelaySend) env.connect(stadiumDelaySend);
+
+  // Detuned sawtooth brass chorus + sub-octave warmth
+  [-7, 0, 7].forEach((cents) => {
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(freq, startTime);
+    osc.detune.setValueAtTime(cents, startTime);
+    osc.connect(filter);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.03);
+    activeNodes.push(osc);
+  });
+
+  const sub = ctx.createOscillator();
+  const subGain = ctx.createGain();
+  sub.type = "triangle";
+  sub.frequency.setValueAtTime(freq * 0.5, startTime);
+  subGain.gain.value = 0.45;
+  sub.connect(subGain);
+  subGain.connect(filter);
+  sub.start(startTime);
+  sub.stop(startTime + duration + 0.03);
+
+  activeNodes.push(sub, subGain, filter, env);
+}
+
+function scheduleDholKick(ctx, startTime, accent = false) {
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, startTime);
-  if (slideTo) {
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), startTime + duration);
-  }
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(accent ? 135 : 120, startTime);
+  osc.frequency.exponentialRampToValueAtTime(42, startTime + 0.2);
+
   g.gain.setValueAtTime(0.001, startTime);
-  g.gain.linearRampToValueAtTime(gain, startTime + 0.03);
-  g.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+  g.gain.linearRampToValueAtTime(accent ? 0.55 : 0.42, startTime + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.001, startTime + 0.24);
+
   osc.connect(g);
-  g.connect(ctx.destination);
+  g.connect(masterBus);
   osc.start(startTime);
-  osc.stop(startTime + duration + 0.02);
+  osc.stop(startTime + 0.26);
   activeNodes.push(osc, g);
 }
 
-function scheduleDrum(ctx, startTime, isSnare = false) {
-  if (isSnare) {
-    // Crisp stadium snare/clap burst
-    const bufferSize = Math.floor(ctx.sampleRate * 0.12);
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
-    }
-    const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "highpass";
-    filter.frequency.value = 900;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.14, startTime);
-    g.gain.exponentialRampToValueAtTime(0.001, startTime + 0.12);
-    noise.connect(filter);
-    filter.connect(g);
-    g.connect(ctx.destination);
-    noise.start(startTime);
-    activeNodes.push(noise, filter, g);
-  } else {
-    // Punchy stadium kick
-    scheduleTone(ctx, { freq: 140, slideTo: 42, startTime, duration: 0.18, type: "sine", gain: 0.25 });
+function scheduleSnareClap(ctx, startTime) {
+  const bufferSize = Math.floor(ctx.sampleRate * 0.14);
+  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.3));
   }
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.value = 1400;
+  filter.Q.value = 0.9;
+
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.28, startTime);
+  g.gain.exponentialRampToValueAtTime(0.001, startTime + 0.14);
+
+  noise.connect(filter);
+  filter.connect(g);
+  g.connect(masterBus);
+  if (stadiumDelaySend) g.connect(stadiumDelaySend);
+  noise.start(startTime);
+  activeNodes.push(noise, filter, g);
+}
+
+function scheduleCrowdRoar(ctx, startTime, duration = 1.6, peak = 0.26) {
+  const bufferSize = Math.floor(ctx.sampleRate * duration);
+  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  // Pink-ish filtered noise approximation
+  let b0 = 0, b1 = 0, b2 = 0;
+  for (let i = 0; i < bufferSize; i++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.997 * b0 + white * 0.029;
+    b1 = 0.985 * b1 + white * 0.032;
+    b2 = 0.950 * b2 + white * 0.048;
+    data[i] = (b0 + b1 + b2 + white * 0.12) * 0.5;
+  }
+
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 0.7;
+  bp.frequency.setValueAtTime(450, startTime);
+  bp.frequency.exponentialRampToValueAtTime(1250, startTime + duration * 0.45);
+  bp.frequency.exponentialRampToValueAtTime(600, startTime + duration);
+
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, startTime);
+  g.gain.linearRampToValueAtTime(peak, startTime + duration * 0.35);
+  g.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+  noise.connect(bp);
+  bp.connect(g);
+  g.connect(masterBus);
+  noise.start(startTime);
+  activeNodes.push(noise, bp, g);
 }
 
 function playSynthStadiumFanfare() {
   const ctx = getAudioContext();
   if (!ctx) return;
-  const now = ctx.currentTime + 0.03;
+  const now = ctx.currentTime + 0.04;
 
-  // Energetic IPL-style brass trumpet melody (C major / Mixolydian stadium fanfare)
-  const melody = [
-    [523.25, 0.0, 0.18],   // C5
-    [659.25, 0.2, 0.18],   // E5
-    [783.99, 0.4, 0.22],   // G5
-    [1046.5, 0.65, 0.42],  // C6
-    [783.99, 1.12, 0.18],  // G5
-    [880.0, 1.32, 0.18],   // A5
-    [1046.5, 1.54, 0.55],  // C6
-    [523.25, 2.2, 0.18],   // C5
-    [659.25, 2.4, 0.18],   // E5
-    [783.99, 2.6, 0.2],    // G5
-    [987.77, 2.85, 0.22],  // B5
-    [1046.5, 3.12, 0.75]   // C6 hold
+  // Stadium Crowd Roar swell at intro
+  scheduleCrowdRoar(ctx, now, 2.2, 0.28);
+
+  // Bold D-minor / Dorian sports brass horn riff
+  const riff = [
+    [293.66, 0.0, 0.28],   // D4
+    [349.23, 0.32, 0.24],  // F4
+    [392.0, 0.6, 0.26],    // G4
+    [440.0, 0.9, 0.52],    // A4
+    [523.25, 1.48, 0.24],  // C5
+    [587.33, 1.76, 0.62],  // D5 (heroic hold)
+    [440.0, 2.48, 0.26],   // A4
+    [392.0, 2.78, 0.26],   // G4
+    [440.0, 3.08, 0.28],   // A4
+    [523.25, 3.4, 0.28],   // C5
+    [587.33, 3.74, 0.95]   // D5 finale
   ];
-
-  melody.forEach(([freq, offset, dur]) => {
-    scheduleTone(ctx, { freq, startTime: now + offset, duration: dur, type: "sawtooth", gain: 0.09 });
-    scheduleTone(ctx, { freq: freq * 0.5, startTime: now + offset, duration: dur, type: "triangle", gain: 0.08 });
+  riff.forEach(([freq, offset, duration]) => {
+    scheduleBrassHorn(ctx, { freq, startTime: now + offset, duration, gain: 0.22 });
   });
 
-  // Stadium drum groove
-  const beatOffsets = [0.0, 0.4, 0.65, 1.1, 1.54, 1.9, 2.2, 2.6, 2.85, 3.12, 3.5];
-  beatOffsets.forEach((off, idx) => {
-    scheduleDrum(ctx, now + off, idx % 2 === 1);
+  // Driving Dhol & Stadium Snare groove
+  const dholBeats = [0.0, 0.32, 0.6, 0.9, 1.22, 1.48, 1.76, 2.1, 2.48, 2.78, 3.08, 3.4, 3.74, 4.1];
+  dholBeats.forEach((off, i) => {
+    scheduleDholKick(ctx, now + off, i % 2 === 0);
+    if (i % 2 === 1) scheduleSnareClap(ctx, now + off);
   });
 }
 
@@ -146,19 +256,29 @@ export async function playMatchAnthem() {
     const ct = res.headers.get("content-type") || "";
     if (res.ok && ct.includes("audio")) {
       const audio = new Audio("/audio/match-anthem.mp3");
-      audio.volume = 0.7;
+      audio.volume = 0.02;
       currentHtmlAudio = audio;
       await audio.play();
-      // Fade out cleanly after ~8.5s
+
+      // Smooth fade-in to 0.65
+      const fadeIn = setInterval(() => {
+        if (!currentHtmlAudio || currentHtmlAudio !== audio || audio.volume >= 0.63) {
+          clearInterval(fadeIn);
+          return;
+        }
+        audio.volume = Math.min(0.65, +(audio.volume + 0.08).toFixed(2));
+      }, 90);
+
+      // Smooth fade-out after ~8.5s
       const fadeTimer = setTimeout(() => {
         if (!currentHtmlAudio || currentHtmlAudio !== audio) return;
-        const step = setInterval(() => {
+        const fadeOut = setInterval(() => {
           if (!currentHtmlAudio || currentHtmlAudio !== audio || audio.volume <= 0.05) {
-            clearInterval(step);
+            clearInterval(fadeOut);
             stopMatchAnthem();
             return;
           }
-          audio.volume = Math.max(0, +(audio.volume - 0.08).toFixed(2));
+          audio.volume = Math.max(0, +(audio.volume - 0.07).toFixed(2));
         }, 120);
       }, 8500);
       activeTimers.push(fadeTimer);
@@ -174,8 +294,9 @@ export function playFourSfx() {
   const ctx = getAudioContext();
   if (!ctx) return;
   const now = ctx.currentTime;
-  scheduleTone(ctx, { freq: 523.25, startTime: now, duration: 0.12, type: "triangle", gain: 0.14 });
-  scheduleTone(ctx, { freq: 659.25, startTime: now + 0.1, duration: 0.16, type: "triangle", gain: 0.14 });
+  scheduleCrowdRoar(ctx, now, 0.9, 0.22);
+  scheduleBrassHorn(ctx, { freq: 440.0, startTime: now, duration: 0.16, gain: 0.18 });
+  scheduleBrassHorn(ctx, { freq: 587.33, startTime: now + 0.14, duration: 0.25, gain: 0.2 });
 }
 
 export function playSixSfx() {
@@ -183,9 +304,11 @@ export function playSixSfx() {
   const ctx = getAudioContext();
   if (!ctx) return;
   const now = ctx.currentTime;
-  scheduleTone(ctx, { freq: 523.25, startTime: now, duration: 0.12, type: "sawtooth", gain: 0.1 });
-  scheduleTone(ctx, { freq: 783.99, startTime: now + 0.09, duration: 0.14, type: "sawtooth", gain: 0.1 });
-  scheduleTone(ctx, { freq: 1046.5, startTime: now + 0.18, duration: 0.32, type: "sawtooth", gain: 0.12 });
+  scheduleCrowdRoar(ctx, now, 1.35, 0.3);
+  scheduleDholKick(ctx, now, true);
+  scheduleBrassHorn(ctx, { freq: 440.0, startTime: now, duration: 0.15, gain: 0.18 });
+  scheduleBrassHorn(ctx, { freq: 523.25, startTime: now + 0.12, duration: 0.16, gain: 0.2 });
+  scheduleBrassHorn(ctx, { freq: 587.33, startTime: now + 0.26, duration: 0.42, gain: 0.24 });
 }
 
 export function playWicketSfx() {
@@ -193,8 +316,11 @@ export function playWicketSfx() {
   const ctx = getAudioContext();
   if (!ctx) return;
   const now = ctx.currentTime;
-  scheduleTone(ctx, { freq: 380, slideTo: 110, startTime: now, duration: 0.28, type: "sawtooth", gain: 0.15 });
-  scheduleDrum(ctx, now, true);
+  scheduleCrowdRoar(ctx, now, 1.0, 0.24);
+  scheduleDholKick(ctx, now, true);
+  scheduleSnareClap(ctx, now + 0.04);
+  scheduleBrassHorn(ctx, { freq: 392.0, startTime: now, duration: 0.18, gain: 0.2 });
+  scheduleBrassHorn(ctx, { freq: 293.66, startTime: now + 0.16, duration: 0.32, gain: 0.22 });
 }
 
 export function playTrophySfx() {
@@ -202,7 +328,8 @@ export function playTrophySfx() {
   const ctx = getAudioContext();
   if (!ctx) return;
   const now = ctx.currentTime;
-  [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-    scheduleTone(ctx, { freq: f, startTime: now + idx * 0.11, duration: 0.35, type: "triangle", gain: 0.14 });
+  scheduleCrowdRoar(ctx, now, 1.8, 0.3);
+  [293.66, 392.0, 440.0, 587.33].forEach((f, idx) => {
+    scheduleBrassHorn(ctx, { freq: f, startTime: now + idx * 0.14, duration: 0.42, gain: 0.22 });
   });
 }
