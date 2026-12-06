@@ -289,38 +289,145 @@ export async function playMatchAnthem() {
   playSynthStadiumFanfare();
 }
 
-export function playFourSfx() {
-  if (getMuted()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  scheduleCrowdRoar(ctx, now, 0.9, 0.22);
-  scheduleBrassHorn(ctx, { freq: 440.0, startTime: now, duration: 0.16, gain: 0.18 });
-  scheduleBrassHorn(ctx, { freq: 587.33, startTime: now + 0.14, duration: 0.25, gain: 0.2 });
+const optionalAudioCache = new Map();
+
+async function tryPlayOptionalSfx(url, volume = 0.65) {
+  try {
+    let available = optionalAudioCache.get(url);
+    if (available === undefined) {
+      const res = await fetch(url, { method: "HEAD" });
+      const ct = res.headers.get("content-type") || "";
+      available = Boolean(res.ok && ct.includes("audio"));
+      optionalAudioCache.set(url, available);
+    }
+    if (!available) return false;
+    const audio = new Audio(url);
+    audio.volume = volume;
+    await audio.play();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export function playSixSfx() {
-  if (getMuted()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  scheduleCrowdRoar(ctx, now, 1.35, 0.3);
-  scheduleDholKick(ctx, now, true);
-  scheduleBrassHorn(ctx, { freq: 440.0, startTime: now, duration: 0.15, gain: 0.18 });
-  scheduleBrassHorn(ctx, { freq: 523.25, startTime: now + 0.12, duration: 0.16, gain: 0.2 });
-  scheduleBrassHorn(ctx, { freq: 587.33, startTime: now + 0.26, duration: 0.42, gain: 0.24 });
+function scheduleBatCrack(ctx, startTime, power = 1) {
+  // Crisp willow-bat crack transient + woody body thud
+  const bufSize = Math.floor(ctx.sampleRate * 0.045);
+  const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufSize; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.18));
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.value = 1850;
+  bp.Q.value = 1.4;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.45 * power, startTime);
+  g.gain.exponentialRampToValueAtTime(0.001, startTime + 0.045);
+  src.connect(bp);
+  bp.connect(g);
+  g.connect(masterBus);
+  src.start(startTime);
+
+  const wood = ctx.createOscillator();
+  const wg = ctx.createGain();
+  wood.type = "triangle";
+  wood.frequency.setValueAtTime(210 * power, startTime);
+  wood.frequency.exponentialRampToValueAtTime(85, startTime + 0.05);
+  wg.gain.setValueAtTime(0.32 * power, startTime);
+  wg.gain.exponentialRampToValueAtTime(0.001, startTime + 0.055);
+  wood.connect(wg);
+  wg.connect(masterBus);
+  wood.start(startTime);
+  wood.stop(startTime + 0.06);
 }
 
-export function playWicketSfx() {
+function scheduleStumpHit(ctx, startTime) {
+  // Sharp timber/stump rattle (double knock)
+  [0, 0.04].forEach((offset, idx) => {
+    const bufSize = Math.floor(ctx.sampleRate * 0.05);
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.16));
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = idx === 0 ? 1100 : 780;
+    bp.Q.value = 2.4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.5, startTime + offset);
+    g.gain.exponentialRampToValueAtTime(0.001, startTime + offset + 0.05);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(masterBus);
+    src.start(startTime + offset);
+  });
+}
+
+function scheduleApplauseShimmer(ctx, startTime, duration = 2.2, peak = 0.22) {
+  const bufSize = Math.floor(ctx.sampleRate * duration);
+  const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufSize; i++) {
+    // Modulated applause texture
+    const envMod = 0.75 + 0.25 * Math.sin((i / ctx.sampleRate) * 28);
+    data[i] = (Math.random() * 2 - 1) * envMod;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.value = 2400;
+  bp.Q.value = 0.8;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, startTime);
+  g.gain.linearRampToValueAtTime(peak, startTime + 0.25);
+  g.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+  src.connect(bp);
+  bp.connect(g);
+  g.connect(masterBus);
+  src.start(startTime);
+}
+
+export async function playFourSfx() {
   if (getMuted()) return;
+  if (await tryPlayOptionalSfx("/audio/crowd-4.mp3", 0.65)) return;
   const ctx = getAudioContext();
   if (!ctx) return;
   const now = ctx.currentTime;
-  scheduleCrowdRoar(ctx, now, 1.0, 0.24);
-  scheduleDholKick(ctx, now, true);
-  scheduleSnareClap(ctx, now + 0.04);
-  scheduleBrassHorn(ctx, { freq: 392.0, startTime: now, duration: 0.18, gain: 0.2 });
-  scheduleBrassHorn(ctx, { freq: 293.66, startTime: now + 0.16, duration: 0.32, gain: 0.22 });
+  scheduleBatCrack(ctx, now, 1.0);
+  scheduleCrowdRoar(ctx, now + 0.04, 1.5, 0.34);
+  scheduleApplauseShimmer(ctx, now + 0.1, 1.35, 0.14);
+}
+
+export async function playSixSfx() {
+  if (getMuted()) return;
+  if (await tryPlayOptionalSfx("/audio/crowd-6.mp3", 0.7)) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  scheduleBatCrack(ctx, now, 1.25);
+  scheduleCrowdRoar(ctx, now + 0.04, 2.5, 0.44);
+  scheduleApplauseShimmer(ctx, now + 0.12, 2.35, 0.22);
+}
+
+export async function playWicketSfx() {
+  if (getMuted()) return;
+  if (await tryPlayOptionalSfx("/audio/crowd-wicket.mp3", 0.7)) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  scheduleStumpHit(ctx, now);
+  // Dramatic crowd gasp followed by loud celebratory roar
+  scheduleCrowdRoar(ctx, now + 0.06, 0.45, 0.26);
+  scheduleCrowdRoar(ctx, now + 0.28, 1.8, 0.42);
+  scheduleApplauseShimmer(ctx, now + 0.35, 1.6, 0.18);
 }
 
 export function playTrophySfx() {
