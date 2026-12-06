@@ -77,8 +77,60 @@ const PLAYER_TENURES = {
   "brendon mccullum": [[2008, 2010, "KKR"], [2011, 2011, "KTK"], [2012, 2013, "KKR"], [2014, 2015, "CSK"], [2016, 2017, "GL"], [2018, 2018, "RCB"]],
   "chris gayle": [[2009, 2010, "KKR"], [2011, 2017, "RCB"], [2018, 2021, "KXIP"]],
   "ab de villiers": [[2008, 2010, "DD"], [2011, 2021, "RCB"]],
-  "david miller": [[2012, 2019, "KXIP"], [2020, 2021, "RR"], [2022, 2024, "GT"], [2025, 2026, "LSG"]]
+  "david miller": [[2012, 2019, "KXIP"], [2020, 2021, "RR"], [2022, 2024, "GT"], [2025, 2026, "LSG"]],
+  "robin uthappa": [[2008, 2008, "MI"], [2009, 2010, "RCB"], [2011, 2013, "PWI"], [2014, 2019, "KKR"], [2020, 2020, "RR"], [2021, 2022, "CSK"]],
+  "ambati rayudu": [[2010, 2017, "MI"], [2018, 2023, "CSK"]],
+  "harshal patel": [[2012, 2017, "RCB"], [2018, 2018, "DD"], [2019, 2020, "DC"], [2021, 2023, "RCB"], [2024, 2024, "PBKS"], [2025, 2026, "SRH"]],
+  "piyush chawla": [[2008, 2013, "KXIP"], [2014, 2019, "KKR"], [2020, 2020, "CSK"], [2021, 2024, "MI"]],
+  "ashish nehra": [[2008, 2008, "MI"], [2009, 2010, "DD"], [2011, 2012, "PWI"], [2013, 2013, "DD"], [2014, 2015, "CSK"], [2016, 2017, "SRH"]],
+  "muttiah muralitharan": [[2008, 2010, "CSK"], [2011, 2011, "KTK"], [2012, 2014, "RCB"]],
+  "parthiv patel": [[2008, 2010, "CSK"], [2011, 2011, "KTK"], [2012, 2012, "DCH"], [2013, 2013, "SRH"], [2014, 2014, "RCB"], [2015, 2017, "MI"], [2018, 2020, "RCB"]],
+  "albie morkel": [[2008, 2013, "CSK"], [2014, 2014, "RCB"], [2015, 2015, "DD"], [2016, 2016, "RPS"]],
+  "michael hussey": [[2008, 2008, "CSK"], [2010, 2013, "CSK"], [2014, 2014, "MI"], [2015, 2015, "CSK"]],
+  "mitchell starc": [[2014, 2015, "RCB"], [2024, 2024, "KKR"], [2025, 2026, "DC"]],
+  "pat cummins": [[2014, 2015, "KKR"], [2017, 2017, "DD"], [2020, 2022, "KKR"], [2024, 2026, "SRH"]],
+  "travis head": [[2016, 2017, "RCB"], [2024, 2026, "SRH"]],
+  "ishan kishan": [[2016, 2017, "GL"], [2018, 2024, "MI"], [2025, 2026, "SRH"]],
+  "shivam dube": [[2019, 2020, "RCB"], [2021, 2021, "RR"], [2022, 2026, "CSK"]],
+  "prasidh krishna": [[2018, 2021, "KKR"], [2022, 2024, "RR"], [2025, 2026, "GT"]],
+  "amit mishra": [[2008, 2010, "DD"], [2011, 2012, "DCH"], [2013, 2014, "SRH"], [2015, 2018, "DD"], [2019, 2021, "DC"], [2023, 2024, "LSG"]],
+  "steven smith": [[2012, 2013, "PWI"], [2014, 2015, "RR"], [2016, 2017, "RPS"], [2018, 2020, "RR"], [2021, 2021, "DC"]],
+  "adam zampa": [[2016, 2017, "RPS"], [2020, 2020, "RCB"], [2023, 2023, "RR"], [2025, 2026, "SRH"]],
+  "ben stokes": [[2017, 2017, "RPS"], [2018, 2021, "RR"], [2023, 2023, "CSK"]],
+  "imran tahir": [[2014, 2016, "DD"], [2017, 2017, "RPS"], [2018, 2021, "CSK"]],
+  "jaydev unadkat": [[2010, 2012, "KKR"], [2013, 2013, "RCB"], [2014, 2015, "DD"], [2016, 2016, "KKR"], [2017, 2017, "RPS"], [2018, 2021, "RR"], [2022, 2022, "MI"], [2023, 2023, "LSG"], [2024, 2026, "SRH"]],
+  "manoj tiwary": [[2008, 2009, "DD"], [2010, 2013, "KKR"], [2014, 2015, "DD"], [2017, 2017, "RPS"], [2018, 2018, "KXIP"]],
+  "ruturaj gaikwad": [[2020, 2026, "CSK"]],
+  "jofra archer": [[2018, 2020, "RR"], [2023, 2023, "MI"], [2025, 2026, "RR"]]
 };
+
+export function isPlayerActiveInYear(player, year) {
+  const y = Number(year || 2025);
+  const nameKey = String(typeof player === "string" ? player : player?.name || "").trim().toLowerCase();
+  const tenures = PLAYER_TENURES[nameKey];
+  if (tenures) {
+    return tenures.some(([from, to]) => y >= from && y <= to);
+  }
+  const fromYear = Number(player?.fromYear || 2008);
+  const toYear = Number(player?.toYear || 2026);
+  return y >= fromYear && y <= toYear;
+}
+
+export function getAuctionRulesForYear(year) {
+  const y = Number(year || 2025);
+  if (y === 2008) return { purse: 50, maxRetentions: 0, isMega: true, label: "Open Mega Auction (₹50 Cr • 0 Retentions)" };
+  if (y <= 2010) return { purse: 55, maxRetentions: 6, isMega: false, label: "Mini Auction (₹55 Cr • Max 6 Retentions)" };
+  if (y === 2011) return { purse: 55, maxRetentions: 4, isMega: true, label: "Mega Auction (₹55 Cr • Max 4 Retentions)" };
+  if (y <= 2013) return { purse: 60, maxRetentions: 6, isMega: false, label: "Mini Auction (₹60 Cr • Max 6 Retentions)" };
+  if (y === 2014) return { purse: 60, maxRetentions: 5, isMega: true, label: "Mega Auction (₹60 Cr • Max 5 Retentions)" };
+  if (y <= 2017) return { purse: 66, maxRetentions: 6, isMega: false, label: "Mini Auction (₹66 Cr • Max 6 Retentions)" };
+  if (y === 2018) return { purse: 80, maxRetentions: 5, isMega: true, label: "Mega Auction (₹80 Cr • Max 5 Retentions)" };
+  if (y <= 2021) return { purse: 85, maxRetentions: 6, isMega: false, label: "Mini Auction (₹85 Cr • Max 6 Retentions)" };
+  if (y === 2022) return { purse: 90, maxRetentions: 4, isMega: true, label: "Mega Auction (₹90 Cr • Max 4 Retentions)" };
+  if (y <= 2024) return { purse: 95, maxRetentions: 6, isMega: false, label: "Mini Auction (₹95 Cr • Max 6 Retentions)" };
+  if (y === 2025) return { purse: 120, maxRetentions: 6, isMega: true, label: "Mega Auction (₹120 Cr • Max 6 Retentions)" };
+  return { purse: 120, maxRetentions: 6, isMega: false, label: "Mini Auction (₹120 Cr • Max 6 Retentions)" };
+}
 
 export function getPlayerTeamForYear(player, year) {
   const y = Number(year || 2025);
@@ -87,7 +139,7 @@ export function getPlayerTeamForYear(player, year) {
   const tenures = PLAYER_TENURES[nameKey];
   if (tenures) {
     const match = tenures.find(([from, to]) => y >= from && y <= to);
-    if (match) return validSet.has(match[2]) ? match[2] : "";
+    return match && validSet.has(match[2]) ? match[2] : "";
   }
   const baseTeam = typeof player === "string" ? "" : player?.team || "";
   let resolved = baseTeam;
@@ -186,11 +238,11 @@ export const TEAM_ROSTERS = {
       { name: "Ravindra Jadeja", role: "All-Rounder" }
     ],
     bowlers: [
-      { id: "csk-1", name: "Matheesha Pathirana", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" },
       { id: "csk-2", name: "Noor Ahmad", style: "Left-arm Chinaman", armStyle: "LAS", role: "Bowler" },
       { id: "csk-3", name: "Khaleel Ahmed", style: "Left-arm Fast", armStyle: "LAP", role: "Bowler" },
       { id: "csk-4", name: "Ravichandran Ashwin", style: "Right-arm Off-Spin", armStyle: "ROS", role: "All-Rounder" },
-      { id: "csk-5", name: "Tushar Deshpande", style: "Right-arm Medium", armStyle: "RAP", role: "Bowler" }
+      { id: "csk-5", name: "Tushar Deshpande", style: "Right-arm Medium", armStyle: "RAP", role: "Bowler" },
+      { id: "csk-1", name: "Matheesha Pathirana", style: "Right-arm Fast", armStyle: "RAP", role: "Bowler" }
     ]
   },
   MI: {
@@ -567,7 +619,14 @@ export const PLAYERS = [
   { id: 97, name: "Shoaib Akhtar", country: "Pakistan", role: "Bowler", style: "Right-arm Fast", team: "KKR", fromYear: 2008, toYear: 2008, price: 1.5, highlight: "4/11 vs DD in IPL 2008", clues: ["Country: Pakistan • Rawalpindi Express", "Played for KKR in 2008", "Took 4/11 against Delhi in 2008"] },
   { id: 98, name: "David Miller", country: "South Africa", role: "Batter", style: "Left-hand Bat", team: "LSG", fromYear: 2012, toYear: 2026, price: 2.0, highlight: "2,924+ IPL runs • 38-ball 100", clues: ["Country: South Africa • Killer Miller", "Played for KXIP, RR, GT, and LSG", "Hit a 38-ball century in 2013"] },
   { id: 99, name: "Lasith Malinga", country: "Sri Lanka", role: "Bowler", style: "Right-arm Fast", team: "MI", fromYear: 2009, toYear: 2019, price: 2.0, highlight: "170 IPL wickets • 4x MI Champion", clues: ["Country: Sri Lanka • Yorker King", "Took 170 wickets for Mumbai Indians", "Won Purple Cap in 2011"] },
-  { id: 100, name: "Shaun Pollock", country: "South Africa", role: "All-Rounder", style: "Right-arm Fast", team: "MI", fromYear: 2008, toYear: 2008, price: 1.5, highlight: "MI All-Rounder in IPL 2008", clues: ["Country: South Africa • All-Rounder", "Played for Mumbai Indians in 2008", "6.54 economy rate"] }
+  { id: 100, name: "Shaun Pollock", country: "South Africa", role: "All-Rounder", style: "Right-arm Fast", team: "MI", fromYear: 2008, toYear: 2008, price: 1.5, highlight: "MI All-Rounder in IPL 2008", clues: ["Country: South Africa • All-Rounder", "Played for Mumbai Indians in 2008", "6.54 economy rate"] },
+  { id: 101, name: "Steven Smith", country: "Australia", role: "Batter", style: "Right-hand Bat", team: "RPS", fromYear: 2012, toYear: 2021, price: 2.0, highlight: "Led RPS to the 2017 IPL Final", clues: ["Country: Australia • Batter", "Captained Rising Pune Supergiant in 2017", "2,485 IPL runs"] },
+  { id: 102, name: "Adam Zampa", country: "Australia", role: "Bowler", style: "Right-arm Leg-Spin", team: "RPS", fromYear: 2016, toYear: 2026, price: 1.5, highlight: "6/19 vs SRH for RPS in 2016", clues: ["Country: Australia • Leg-Spin Bowler", "Took 6/19 for RPS in 2016", "Played for RPS, RCB, RR, and SRH"] },
+  { id: 103, name: "Ben Stokes", country: "England", role: "All-Rounder", style: "Left-hand Bat / Pace", team: "RPS", fromYear: 2017, toYear: 2023, price: 2.0, highlight: "IPL 2017 MVP with RPS", clues: ["Country: England • All-Rounder", "Won MVP in IPL 2017 for RPS", "Two IPL centuries"] },
+  { id: 104, name: "Imran Tahir", country: "South Africa", role: "Bowler", style: "Right-arm Leg-Spin", team: "CSK", fromYear: 2014, toYear: 2021, price: 1.5, highlight: "Purple Cap 2019 (26 wickets)", clues: ["Country: South Africa • Leg-Spinner", "Won Purple Cap 2019 with CSK", "Played for DD, RPS, and CSK"] },
+  { id: 105, name: "Jaydev Unadkat", country: "India", role: "Bowler", style: "Left-arm Medium", team: "SRH", fromYear: 2010, toYear: 2026, price: 1.0, highlight: "24 wickets for RPS in 2017", clues: ["Country: India • Left-arm Pacer", "Took 24 wickets in IPL 2017", "Played for KKR, RCB, DD, RPS, RR, SRH"] },
+  { id: 106, name: "Manoj Tiwary", country: "India", role: "Batter", style: "Right-hand Bat", team: "KKR", fromYear: 2008, toYear: 2018, price: 1.0, highlight: "Hit the winning runs in IPL 2012 Final", clues: ["Country: India • Middle-order Batter", "Played for DD, KKR, RPS, and KXIP", "Won IPL 2012 with KKR"] },
+  { id: 107, name: "Ruturaj Gaikwad", country: "India", role: "Batter", style: "Right-hand Bat", team: "CSK", fromYear: 2020, toYear: 2026, price: 2.0, highlight: "Orange Cap 2021 • CSK Captain", clues: ["Country: India • Opening Batter", "CSK Captain & 2021 Orange Cap winner", "Retained by CSK for IPL 2025/2026"] }
 ];
 
 export const QUIZ_POOL = PLAYERS.map((p) => ({

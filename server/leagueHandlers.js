@@ -734,14 +734,25 @@ function registerLeagueHandlers(io) {
 
     socket.on("auto_complete_league_auction", async ({ code } = {}) => {
       const cleanCode = String(code || "").trim().toUpperCase();
-      const room = await LeagueRoom.findOne({ code: cleanCode });
-      if (!room || room.phase !== "auction") return;
-      clearLeagueTimers(cleanCode);
-      finalizeAuctionAndStartXI(room);
-      room.markModified("franchises");
-      await room.save();
-      io.to(cleanCode).emit("league_room_update", room);
-      startXIDeadlineTimer(cleanCode);
+      try {
+        clearLeagueTimers(cleanCode);
+        // Wait briefly if a 1s auction tick is currently saving to avoid Mongoose VersionError
+        let tries = 0;
+        while (leagueTickBusy.has(cleanCode) && tries < 10) {
+          await new Promise((r) => setTimeout(r, 80));
+          tries += 1;
+        }
+        const room = await LeagueRoom.findOne({ code: cleanCode });
+        if (!room || room.phase !== "auction") return;
+        finalizeAuctionAndStartXI(room);
+        room.markModified("franchises");
+        await room.save();
+        io.to(cleanCode).emit("league_room_update", room);
+        startXIDeadlineTimer(cleanCode);
+      } catch (err) {
+        console.error("auto_complete_league_auction error:", err);
+        socket.emit("room_error", { message: err.message });
+      }
     });
 
     socket.on("submit_league_xi", async ({ code, team, xi = [], impactPlayer = null } = {}) => {
@@ -819,56 +830,61 @@ function registerLeagueHandlers(io) {
     });
 
     socket.on("league_match_move", async ({ code, matchId, team, move } = {}) => {
-      const cleanCode = String(code || "").trim().toUpperCase();
-      const room = await LeagueRoom.findOne({ code: cleanCode });
-      if (!room || room.phase !== "season") return;
-      const roundObj = room.schedule?.[room.currentRound];
-      const match = roundObj?.matches.find((m) => m.id === matchId);
-      if (!match || !match.matchState || match.status === "done") return;
+      try {
+        const cleanCode = String(code || "").trim().toUpperCase();
+        const room = await LeagueRoom.findOne({ code: cleanCode });
+        if (!room || room.phase !== "season") return;
+        const roundObj = room.schedule?.[room.currentRound];
+        const match = roundObj?.matches.find((m) => m.id === matchId);
+        if (!match || !match.matchState || match.status === "done") return;
 
-      const ms = match.matchState;
-      const isHome = team === match.home;
-      const oppTeam = isHome ? match.away : match.home;
-      const oppIsAI = Boolean(room.franchises?.[oppTeam]?.isAI);
+        const ms = match.matchState;
+        const isHome = team === match.home;
+        const oppTeam = isHome ? match.away : match.home;
+        const oppIsAI = Boolean(room.franchises?.[oppTeam]?.isAI);
 
-      if (isHome) {
-        if (!ms.pendingHostMove) ms.pendingHostMove = String(move || "1");
-      } else {
-        if (!ms.pendingGuestMove) ms.pendingGuestMove = String(move || "1");
-      }
-
-      if (oppIsAI) {
-        const aiIsBat =
-          (ms.innings === 1 && ms.battingFirstRole === (isHome ? "guest" : "host")) ||
-          (ms.innings === 2 && ms.battingFirstRole === (isHome ? "host" : "guest"));
-        const aiMove = aiIsBat
-          ? ["defend", "1", "4", "6"][Math.floor(Math.random() * 4)]
-          : "Yorker";
-        if (isHome) ms.pendingGuestMove = aiMove;
-        else ms.pendingHostMove = aiMove;
-      }
-
-      if (ms.pendingHostMove && ms.pendingGuestMove) {
-        const isHostBat = (ms.innings === 1 && ms.battingFirstRole === "host") || (ms.innings === 2 && ms.battingFirstRole === "guest");
-        const batShot = isHostBat ? ms.pendingHostMove : ms.pendingGuestMove;
-        const bowlDel = isHostBat ? ms.pendingGuestMove : ms.pendingHostMove;
-        applyBallToRoom(ms, batShot, bowlDel);
-        ms.pendingHostMove = "";
-        ms.pendingGuestMove = "";
-        if (ms.matchOver) {
-          match.status = "done";
-          match.winner = ms.winner;
-          match.summary = ms.commentary;
-          const loser = ms.winner === match.home ? match.away : match.home;
-          applyStandingResult(room.standings, ms.winner, loser, 0.35);
-          advanceLeagueSeasonRound(room);
+        if (isHome) {
+          if (!ms.pendingHostMove) ms.pendingHostMove = String(move || "1");
+        } else {
+          if (!ms.pendingGuestMove) ms.pendingGuestMove = String(move || "1");
         }
+
+        if (oppIsAI) {
+          const aiIsBat =
+            (ms.innings === 1 && ms.battingFirstRole === (isHome ? "guest" : "host")) ||
+            (ms.innings === 2 && ms.battingFirstRole === (isHome ? "host" : "guest"));
+          const aiMove = aiIsBat
+            ? ["defend", "1", "4", "6"][Math.floor(Math.random() * 4)]
+            : "Yorker";
+          if (isHome) ms.pendingGuestMove = aiMove;
+          else ms.pendingHostMove = aiMove;
+        }
+
+        if (ms.pendingHostMove && ms.pendingGuestMove) {
+          const isHostBat = (ms.innings === 1 && ms.battingFirstRole === "host") || (ms.innings === 2 && ms.battingFirstRole === "guest");
+          const batShot = isHostBat ? ms.pendingHostMove : ms.pendingGuestMove;
+          const bowlDel = isHostBat ? ms.pendingGuestMove : ms.pendingHostMove;
+          applyBallToRoom(ms, batShot, bowlDel);
+          ms.pendingHostMove = "";
+          ms.pendingGuestMove = "";
+          if (ms.matchOver) {
+            match.status = "done";
+            match.winner = ms.winner;
+            match.summary = ms.commentary;
+            const loser = ms.winner === match.home ? match.away : match.home;
+            applyStandingResult(room.standings, ms.winner, loser, 0.35);
+            advanceLeagueSeasonRound(room);
+          }
+        }
+        room.markModified("schedule");
+        room.markModified("standings");
+        room.markModified("playoffs");
+        await room.save();
+        io.to(cleanCode).emit("league_room_update", room);
+      } catch (err) {
+        console.error("league_match_move error:", err);
+        socket.emit("room_error", { message: err.message });
       }
-      room.markModified("schedule");
-      room.markModified("standings");
-      room.markModified("playoffs");
-      await room.save();
-      io.to(cleanCode).emit("league_room_update", room);
     });
 
     socket.on("leave_league_room", async ({ code, clientId = "" } = {}) => {

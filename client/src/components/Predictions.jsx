@@ -56,7 +56,7 @@ export default function Predictions({ username = "Guest", userId = "" }) {
 
   const [winner, setWinner] = useState("CSK");
   const [scorer, setScorer] = useState(() => getRosterPlayers("CSK", "MI").batters[0]?.name || "Ruturaj Gaikwad");
-  const [bowler, setBowler] = useState(() => getRosterPlayers("CSK", "MI").bowlers[0]?.name || "Matheesha Pathirana");
+  const [bowler, setBowler] = useState(() => getRosterPlayers("CSK", "MI").bowlers[0]?.name || "Noor Ahmad");
   const [mom, setMom] = useState(() => getRosterPlayers("CSK", "MI").all[0]?.name || "Ruturaj Gaikwad");
   const [margin, setMargin] = useState("15+ runs");
   const [saving, setSaving] = useState(false);

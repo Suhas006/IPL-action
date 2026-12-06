@@ -226,6 +226,12 @@ export default function App() {
   }
 
   async function handleBackToTeamSelect() {
+    try {
+      if (document.activeElement && typeof document.activeElement.blur === "function") {
+        document.activeElement.blur();
+      }
+      localStorage.removeItem("ipl_mern_auction_purse");
+    } catch {}
     setMySquad([]);
     setCareerXI([]);
     setImpactPlayer(null);

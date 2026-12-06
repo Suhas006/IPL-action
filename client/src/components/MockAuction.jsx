@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { buildSetOrderedPool, getPlayerTeamForYear, getTeamsForYear, OFFICIAL_2025_RETENTIONS, PLAYERS, RETENTION_SLABS, TEAM_ROSTERS } from "../data/players.js";
+import { buildSetOrderedPool, getAuctionRulesForYear, getPlayerTeamForYear, getTeamsForYear, isPlayerActiveInYear, OFFICIAL_2025_RETENTIONS, PLAYERS, RETENTION_SLABS, TEAM_ROSTERS } from "../data/players.js";
 import { API_URL } from "../api/client.js";
 
 const AI_TEAMS = ["CSK", "MI", "RCB", "KKR", "SRH", "RR"];
@@ -46,7 +46,17 @@ export default function MockAuction({
     MEGA_YEARS.has(String(initialYear || "2025")) ? "mega" : "mini"
   );
   const [retainedIds, setRetainedIds] = useState([]);
-  const [purse, setPurse] = useState(120.0);
+  const [purse, setPurse] = useState(() => {
+    const baseMax = getAuctionRulesForYear(initialYear || "2025").purse;
+    try {
+      const savedPurse = JSON.parse(localStorage.getItem("ipl_mern_auction_purse") || "{}");
+      if (savedPurse.year === String(initialYear || "2025") && savedPurse.team === (lockedTeam || "") && typeof savedPurse.purse === "number") {
+        return savedPurse.purse;
+      }
+    } catch {}
+    const spent = Array.isArray(mySquad) ? mySquad.reduce((s, p) => s + Number(p.paid || 0), 0) : 0;
+    return Math.max(0, +(baseMax - spent).toFixed(1));
+  });
   const [aiSoldIds, setAiSoldIds] = useState([]);
   const [auctionQueue, setAuctionQueue] = useState([]);
   const [queueIdx, setQueueIdx] = useState(0);
@@ -95,9 +105,25 @@ export default function MockAuction({
 
   const yrNum = Number(auctionYear);
   const eraTeams = useMemo(() => getTeamsForYear(yrNum), [yrNum]);
-  const maxPurse = auctionType === "mega" ? 120.0 : 65.0;
-  const maxRetentions = yrNum === 2008 ? 0 : auctionType === "mega" ? 6 : 8;
+  const auctionRules = useMemo(() => getAuctionRulesForYear(yrNum), [yrNum]);
+  const maxPurse = auctionRules.purse;
+  const maxRetentions = auctionRules.maxRetentions;
   const overseasCap = auctionType === "mini" ? 18.0 : 99.0;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "ipl_mern_auction_purse",
+        JSON.stringify({ year: String(auctionYear), team: lockedTeam || "", purse })
+      );
+    } catch {}
+  }, [auctionYear, lockedTeam, purse]);
+
+  useEffect(() => {
+    if (phase === "setup") {
+      setPurse(maxPurse);
+    }
+  }, [maxPurse, phase]);
 
   const retentionCost = retainedIds.reduce((sum, _id, idx) => sum + (RETENTION_SLABS[idx] || 4), 0);
 
@@ -105,7 +131,7 @@ export default function MockAuction({
   const yearPool = useMemo(
     () =>
       allPlayers
-        .filter((p) => (!p.fromYear || yrNum >= p.fromYear) && (!p.toYear || yrNum <= p.toYear))
+        .filter((p) => isPlayerActiveInYear(p, yrNum))
         .map((p) => ({ ...p, team: getPlayerTeamForYear(p, yrNum) })),
     [allPlayers, yrNum]
   );
@@ -418,11 +444,7 @@ export default function MockAuction({
           <div>
             <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Auction Format (Auto-Synced)</label>
             <div className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-indigo-300 font-semibold">
-              {yrNum === 2008
-                ? "Open Mega Auction (₹120 Cr Purse • 0 Retentions)"
-                : auctionType === "mega"
-                  ? "Mega Auction (₹120 Cr Purse • Max 6 Retentions)"
-                  : "Mini Auction (₹65 Cr Purse • Max 8 Retentions • ₹18 Cr Overseas Cap)"}
+              {auctionRules.label}
             </div>
           </div>
         </div>

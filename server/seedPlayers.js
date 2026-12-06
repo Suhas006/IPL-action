@@ -58,7 +58,11 @@ const SEED_PLAYERS = [
   { id: 53, name: "Axar Patel", country: "India", role: "All-Rounder", style: "Left-arm Spin", team: "DC", fromYear: 2014, toYear: 2026, price: 2.0, highlight: "139+ IPL wickets • DC Captain", clues: ["Country: India • Left-arm Spin All-Rounder", "Delhi Capitals star", "139+ IPL wickets"] },
   { id: 54, name: "Vaibhav Suryavanshi", country: "India", role: "Batter", style: "Left-hand Bat", team: "RR", fromYear: 2025, toYear: 2026, price: 0.5, highlight: "776 runs at 237.31 SR in IPL 2026 • 36-ball 100", clues: ["Country: India • Teenage Left-hand Opener", "Plays for Rajasthan Royals", "Hit a 36-ball century and 776 runs in IPL 2026"] },
   { id: 55, name: "Piyush Chawla", country: "India", role: "Bowler", style: "Right-arm Leg-Spin", team: "MI", fromYear: 2008, toYear: 2024, price: 1.0, highlight: "192 IPL wickets • Veteran leg-spinner", clues: ["Country: India • Leg-Spin Bowler", "Played for PBKS, KKR, CSK, and MI", "192 career IPL wickets"] },
-  { id: 56, name: "Matheesha Pathirana", country: "Sri Lanka", role: "Bowler", style: "Right-arm Fast", team: "CSK", fromYear: 2022, toYear: 2026, price: 2.0, highlight: "CSK death-overs sling-arm pacer", clues: ["Country: Sri Lanka • Fast Bowler", "Known as Baby Malinga", "CSK death-overs specialist retained for IPL 2025"] }
+  { id: 56, name: "Matheesha Pathirana", country: "Sri Lanka", role: "Bowler", style: "Right-arm Fast", team: "CSK", fromYear: 2022, toYear: 2026, price: 2.0, highlight: "CSK death-overs sling-arm pacer", clues: ["Country: Sri Lanka • Fast Bowler", "Known as Baby Malinga", "CSK death-overs specialist retained for IPL 2025"] },
+  { id: 57, name: "Steven Smith", country: "Australia", role: "Batter", style: "Right-hand Bat", team: "RPS", fromYear: 2012, toYear: 2021, price: 2.0, highlight: "Led RPS to the 2017 IPL Final", clues: ["Country: Australia • Batter", "Captained Rising Pune Supergiant in 2017", "2,485 IPL runs"] },
+  { id: 58, name: "Adam Zampa", country: "Australia", role: "Bowler", style: "Right-arm Leg-Spin", team: "RPS", fromYear: 2016, toYear: 2026, price: 1.5, highlight: "6/19 vs SRH for RPS in 2016", clues: ["Country: Australia • Leg-Spin Bowler", "Took 6/19 for RPS in 2016", "Played for RPS, RCB, RR, and SRH"] },
+  { id: 59, name: "Ben Stokes", country: "England", role: "All-Rounder", style: "Left-hand Bat / Pace", team: "RPS", fromYear: 2017, toYear: 2023, price: 2.0, highlight: "IPL 2017 MVP with RPS", clues: ["Country: England • All-Rounder", "Won MVP in IPL 2017 for RPS", "Two IPL centuries"] },
+  { id: 60, name: "Imran Tahir", country: "South Africa", role: "Bowler", style: "Right-arm Leg-Spin", team: "CSK", fromYear: 2014, toYear: 2021, price: 1.5, highlight: "Purple Cap 2019 (26 wickets)", clues: ["Country: South Africa • Leg-Spinner", "Won Purple Cap 2019 with CSK", "Played for DD, RPS, and CSK"] }
 ];
 
 function spanYears(fromYear = 2008, toYear = 2026) {
@@ -100,17 +104,25 @@ async function seedPlayersIfEmpty() {
       if (count > 0) await Player.deleteMany({});
       await Player.insertMany(jsonPlayers);
       console.log(`Seeded ${jsonPlayers.length} players from server/data/players.json into MongoDB`);
-      return;
     }
-    if (count === 0) {
-      await Player.insertMany(
-        SEED_PLAYERS.map(({ id, clues, fromYear, toYear, ...rest }) => ({
-          ...rest,
-          years: spanYears(fromYear, toYear)
-        }))
-      );
-      console.log(`Seeded ${SEED_PLAYERS.length} year-tagged IPL players into MongoDB`);
-    }
+  }
+  // Always sync SEED_PLAYERS nationalities/teams/years into MongoDB on startup
+  for (const sp of SEED_PLAYERS) {
+    await Player.findOneAndUpdate(
+      { name: sp.name },
+      {
+        $set: {
+          country: sp.country,
+          role: sp.role,
+          style: sp.style,
+          team: sp.team,
+          price: sp.price,
+          years: spanYears(sp.fromYear, sp.toYear),
+          highlight: sp.highlight
+        }
+      },
+      { upsert: true }
+    );
   }
 }
 

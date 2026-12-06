@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { socket } from "../api/client.js";
-import { BOWLERS, getPlayerTeamForYear, OFFICIAL_2025_RETENTIONS, PLAYERS, RETENTION_SLABS, TEAM_ROSTERS } from "../data/players.js";
+import { BOWLERS, getAuctionRulesForYear, getPlayerTeamForYear, OFFICIAL_2025_RETENTIONS, PLAYERS, RETENTION_SLABS, TEAM_ROSTERS } from "../data/players.js";
 import { getBowlerDeliveries } from "../utils/cricketEngine.js";
 import PlayingXI from "./PlayingXI.jsx";
 
@@ -36,7 +36,8 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
   const deadlineLeft = room?.phaseDeadline ? Math.max(0, Math.ceil((room.phaseDeadline - nowMs) / 1000)) : 0;
 
   const yrNum = Number(room?.matchYear || 2025);
-  const maxRet = yrNum === 2008 ? 0 : [2008, 2011, 2014, 2018, 2022, 2025].includes(yrNum) ? 6 : 8;
+  const yearRules = getAuctionRulesForYear(yrNum);
+  const maxRet = yearRules.maxRetentions;
 
   const eligibleRetentions = useMemo(() => {
     if (!myTeam || maxRet === 0) return [];
@@ -100,7 +101,7 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
     setSelectedRetained((prev) => {
       if (prev.some((x) => x.name === player.name)) return prev.filter((x) => x.name !== player.name);
       if (prev.length >= maxRet) return prev;
-      const startPurse = [2008, 2011, 2014, 2018, 2022, 2025].includes(yrNum) ? 120 : 65;
+      const startPurse = yearRules.purse;
       const nextCost = prev.reduce((s, _p, i) => s + (RETENTION_SLABS[i] || 4), 0) + (RETENTION_SLABS[prev.length] || 4);
       const reserveAfter = Math.max(0, 15 - (prev.length + 1)) * 0.5;
       if (startPurse - nextCost < reserveAfter) return prev;

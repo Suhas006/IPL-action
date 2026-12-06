@@ -1,4 +1,6 @@
 require("dotenv").config();
+process.on("uncaughtException", (err) => console.error("Uncaught Exception:", err));
+process.on("unhandledRejection", (err) => console.error("Unhandled Rejection:", err));
 const http = require("http");
 const express = require("express");
 const cors = require("cors");
@@ -250,16 +252,21 @@ io.on("connection", (socket) => {
   });
 
   socket.on("select_guest_team", async ({ code, team } = {}) => {
-    const cleanCode = String(code || "").trim().toUpperCase();
-    const room = await Room.findOne({ code: cleanCode });
-    if (!room || !team || team === room.hostTeam) return;
-    room.guestTeam = String(team);
-    room.guestName = String(team);
-    room.setupPhase = room.includeAuction ? "auction" : "playing_xi";
-    room.commentary = `${room.guestName} selected! Lock in your Playing XI to begin.`;
-    await room.save();
-    io.to(cleanCode).emit("room_update", room);
-    io.to(cleanCode).emit("room_state", room);
+    try {
+      const cleanCode = String(code || "").trim().toUpperCase();
+      const room = await Room.findOne({ code: cleanCode });
+      if (!room || !team || team === room.hostTeam) return;
+      room.guestTeam = String(team);
+      room.guestName = String(team);
+      room.setupPhase = room.includeAuction ? "auction" : "playing_xi";
+      room.commentary = `${room.guestName} selected! Lock in your Playing XI to begin.`;
+      await room.save();
+      io.to(cleanCode).emit("room_update", room);
+      io.to(cleanCode).emit("room_state", room);
+    } catch (err) {
+      console.error("select_guest_team error:", err);
+      socket.emit("room_error", { message: err.message });
+    }
   });
 
   socket.on("complete_room_auction", async ({ code, role, squad } = {}) => {
@@ -448,10 +455,10 @@ io.on("connection", (socket) => {
     io.to(cleanCode).emit("room_state", room);
   }
 
-  socket.on("call_toss", handleCallToss);
-  socket.on("toss_flip", handleCallToss);
-  socket.on("choose_bat_bowl", handleChooseBatBowl);
-  socket.on("toss_choose", handleChooseBatBowl);
+  socket.on("call_toss", (p) => handleCallToss(p).catch((e) => socket.emit("room_error", { message: e.message })));
+  socket.on("toss_flip", (p) => handleCallToss(p).catch((e) => socket.emit("room_error", { message: e.message })));
+  socket.on("choose_bat_bowl", (p) => handleChooseBatBowl(p).catch((e) => socket.emit("room_error", { message: e.message })));
+  socket.on("toss_choose", (p) => handleChooseBatBowl(p).catch((e) => socket.emit("room_error", { message: e.message })));
 
   // Simultaneous Turn-Based Ball Sync
   socket.on("submit_ball_choice", async ({ code, role, move } = {}) => {

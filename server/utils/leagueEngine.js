@@ -36,8 +36,56 @@ const PLAYER_TENURES = {
   "shubman gill": [[2018, 2021, "KKR"], [2022, 2026, "GT"]],
   "suryakumar yadav": [[2012, 2013, "MI"], [2014, 2017, "KKR"], [2018, 2026, "MI"]],
   "jos buttler": [[2016, 2017, "MI"], [2018, 2024, "RR"], [2025, 2026, "GT"]],
-  "mohammed shami": [[2013, 2013, "KKR"], [2014, 2018, "DD"], [2019, 2021, "PBKS"], [2022, 2024, "GT"], [2025, 2025, "SRH"], [2026, 2026, "LSG"]]
+  "mohammed shami": [[2013, 2013, "KKR"], [2014, 2018, "DD"], [2019, 2021, "PBKS"], [2022, 2024, "GT"], [2025, 2025, "SRH"], [2026, 2026, "LSG"]],
+  "sam curran": [[2019, 2019, "KXIP"], [2020, 2021, "CSK"], [2023, 2024, "PBKS"], [2025, 2025, "CSK"], [2026, 2026, "RR"]],
+  "arjun tendulkar": [[2021, 2025, "MI"], [2026, 2026, "LSG"]],
+  "nitish rana": [[2016, 2017, "MI"], [2018, 2024, "KKR"], [2025, 2025, "RR"], [2026, 2026, "DC"]],
+  "shardul thakur": [[2015, 2016, "KXIP"], [2017, 2017, "RPS"], [2018, 2021, "CSK"], [2022, 2022, "DC"], [2023, 2023, "KKR"], [2024, 2024, "CSK"], [2025, 2025, "LSG"], [2026, 2026, "MI"]],
+  "sherfane rutherford": [[2019, 2019, "DC"], [2022, 2022, "RCB"], [2024, 2024, "KKR"], [2025, 2025, "GT"], [2026, 2026, "MI"]],
+  "cameron green": [[2023, 2023, "MI"], [2024, 2024, "RCB"], [2026, 2026, "KKR"]],
+  "shikhar dhawan": [[2008, 2008, "DD"], [2009, 2010, "MI"], [2011, 2012, "DCH"], [2013, 2018, "SRH"], [2019, 2021, "DC"], [2022, 2024, "PBKS"]],
+  "shane watson": [[2008, 2015, "RR"], [2016, 2017, "RCB"], [2018, 2020, "CSK"]],
+  "gautam gambhir": [[2008, 2010, "DD"], [2011, 2017, "KKR"], [2018, 2018, "DD"]],
+  "yuvraj singh": [[2008, 2010, "KXIP"], [2011, 2013, "PWI"], [2014, 2014, "RCB"], [2015, 2015, "DD"], [2016, 2017, "SRH"], [2018, 2018, "KXIP"], [2019, 2019, "MI"]],
+  "brendon mccullum": [[2008, 2010, "KKR"], [2011, 2011, "KTK"], [2012, 2013, "KKR"], [2014, 2015, "CSK"], [2016, 2017, "GL"], [2018, 2018, "RCB"]],
+  "chris gayle": [[2009, 2010, "KKR"], [2011, 2017, "RCB"], [2018, 2021, "KXIP"]],
+  "ab de villiers": [[2008, 2010, "DD"], [2011, 2021, "RCB"]],
+  "david miller": [[2012, 2019, "KXIP"], [2020, 2021, "RR"], [2022, 2024, "GT"], [2025, 2026, "LSG"]],
+  "robin uthappa": [[2008, 2008, "MI"], [2009, 2010, "RCB"], [2011, 2013, "PWI"], [2014, 2019, "KKR"], [2020, 2020, "RR"], [2021, 2022, "CSK"]],
+  "ambati rayudu": [[2010, 2017, "MI"], [2018, 2023, "CSK"]],
+  "harshal patel": [[2012, 2017, "RCB"], [2018, 2018, "DD"], [2019, 2020, "DC"], [2021, 2023, "RCB"], [2024, 2024, "PBKS"], [2025, 2026, "SRH"]],
+  "piyush chawla": [[2008, 2013, "KXIP"], [2014, 2019, "KKR"], [2020, 2020, "CSK"], [2021, 2024, "MI"]],
+  "ashish nehra": [[2008, 2008, "MI"], [2009, 2010, "DD"], [2011, 2012, "PWI"], [2013, 2013, "DD"], [2014, 2015, "CSK"], [2016, 2017, "SRH"]],
+  "muttiah muralitharan": [[2008, 2010, "CSK"], [2011, 2011, "KTK"], [2012, 2014, "RCB"]],
+  "parthiv patel": [[2008, 2010, "CSK"], [2011, 2011, "KTK"], [2012, 2012, "DCH"], [2013, 2013, "SRH"], [2014, 2014, "RCB"], [2015, 2017, "MI"], [2018, 2020, "RCB"]],
+  "albie morkel": [[2008, 2013, "CSK"], [2014, 2014, "RCB"], [2015, 2015, "DD"], [2016, 2016, "RPS"]],
+  "michael hussey": [[2008, 2008, "CSK"], [2010, 2013, "CSK"], [2014, 2014, "MI"], [2015, 2015, "CSK"]],
+  "mitchell starc": [[2014, 2015, "RCB"], [2024, 2024, "KKR"], [2025, 2026, "DC"]],
+  "pat cummins": [[2014, 2015, "KKR"], [2017, 2017, "DD"], [2020, 2022, "KKR"], [2024, 2026, "SRH"]],
+  "travis head": [[2016, 2017, "RCB"], [2024, 2026, "SRH"]],
+  "ishan kishan": [[2016, 2017, "GL"], [2018, 2024, "MI"], [2025, 2026, "SRH"]],
+  "shivam dube": [[2019, 2020, "RCB"], [2021, 2021, "RR"], [2022, 2026, "CSK"]],
+  "prasidh krishna": [[2018, 2021, "KKR"], [2022, 2024, "RR"], [2025, 2026, "GT"]],
+  "amit mishra": [[2008, 2010, "DD"], [2011, 2012, "DCH"], [2013, 2014, "SRH"], [2015, 2018, "DD"], [2019, 2021, "DC"], [2023, 2024, "LSG"]],
+  "steven smith": [[2012, 2013, "PWI"], [2014, 2015, "RR"], [2016, 2017, "RPS"], [2018, 2020, "RR"], [2021, 2021, "DC"]],
+  "adam zampa": [[2016, 2017, "RPS"], [2020, 2020, "RCB"], [2023, 2023, "RR"], [2025, 2026, "SRH"]],
+  "ben stokes": [[2017, 2017, "RPS"], [2018, 2021, "RR"], [2023, 2023, "CSK"]],
+  "imran tahir": [[2014, 2016, "DD"], [2017, 2017, "RPS"], [2018, 2021, "CSK"]],
+  "jaydev unadkat": [[2010, 2012, "KKR"], [2013, 2013, "RCB"], [2014, 2015, "DD"], [2016, 2016, "KKR"], [2017, 2017, "RPS"], [2018, 2021, "RR"], [2022, 2022, "MI"], [2023, 2023, "LSG"], [2024, 2026, "SRH"]],
+  "manoj tiwary": [[2008, 2009, "DD"], [2010, 2013, "KKR"], [2014, 2015, "DD"], [2017, 2017, "RPS"], [2018, 2018, "KXIP"]],
+  "ruturaj gaikwad": [[2020, 2026, "CSK"]],
+  "jofra archer": [[2018, 2020, "RR"], [2023, 2023, "MI"], [2025, 2026, "RR"]]
 };
+
+function isPlayerActiveInYear(player, year) {
+  const y = Number(year || 2025);
+  const key = String(player?.name || "").trim().toLowerCase();
+  const tenures = PLAYER_TENURES[key];
+  if (tenures) return tenures.some(([f, t]) => y >= f && y <= t);
+  const fromYear = Number(player?.fromYear || 2008);
+  const toYear = Number(player?.toYear || 2026);
+  return y >= fromYear && y <= toYear;
+}
 
 function getPlayerTeamForYear(player, year) {
   const y = Number(year || 2025);
@@ -46,7 +94,7 @@ function getPlayerTeamForYear(player, year) {
   const tenures = PLAYER_TENURES[key];
   if (tenures) {
     const m = tenures.find(([f, t]) => y >= f && y <= t);
-    if (m) return validSet.has(m[2]) ? m[2] : "";
+    return m && validSet.has(m[2]) ? m[2] : "";
   }
   const base = player?.team || "";
   let resolved = base;
@@ -140,9 +188,100 @@ const EXTRA_REAL_PLAYERS = [
   { name: "Spencer Johnson", team: "KKR", role: "Bowler", style: "Left-arm Fast", country: "Overseas", fromYear: 2024, toYear: 2026, price: 1.5 },
   { name: "Nitish Kumar Reddy", team: "SRH", role: "All-Rounder", country: "India", fromYear: 2023, toYear: 2026, price: 1.5 },
   { name: "Abhinav Manohar", team: "SRH", role: "Batter", country: "India", fromYear: 2022, toYear: 2026, price: 0.75 },
-  { name: "Adam Zampa", team: "SRH", role: "Bowler", style: "Right-arm Leg-Spin", country: "Overseas", fromYear: 2016, toYear: 2026, price: 1.5 },
+  { name: "Adam Zampa", team: "RPS", role: "Bowler", style: "Right-arm Leg-Spin", country: "Australia", fromYear: 2016, toYear: 2026, price: 1.5 },
   { name: "Rahul Chahar", team: "SRH", role: "Bowler", style: "Right-arm Leg-Spin", country: "India", fromYear: 2017, toYear: 2026, price: 1.0 },
   { name: "Jaydev Unadkat", team: "SRH", role: "Bowler", style: "Left-arm Medium", country: "India", fromYear: 2010, toYear: 2026, price: 1.0 },
+  { name: "Steven Smith", team: "RPS", role: "Batter", country: "Australia", fromYear: 2012, toYear: 2021, price: 2.0 },
+  { name: "Ben Stokes", team: "RPS", role: "All-Rounder", country: "England", fromYear: 2017, toYear: 2023, price: 2.0 },
+  { name: "Imran Tahir", team: "CSK", role: "Bowler", style: "Right-arm Leg-Spin", country: "South Africa", fromYear: 2014, toYear: 2021, price: 1.5 },
+  { name: "Manoj Tiwary", team: "KKR", role: "Batter", country: "India", fromYear: 2008, toYear: 2018, price: 1.0 },
+  { name: "Sachin Tendulkar", team: "MI", role: "Batter", country: "India", fromYear: 2008, toYear: 2013, price: 2.0 },
+  { name: "Sourav Ganguly", team: "KKR", role: "Batter", country: "India", fromYear: 2008, toYear: 2012, price: 2.0 },
+  { name: "Murali Vijay", team: "CSK", role: "Batter", country: "India", fromYear: 2009, toYear: 2020, price: 1.5 },
+  { name: "Subramaniam Badrinath", team: "CSK", role: "Batter", country: "India", fromYear: 2008, toYear: 2013, price: 1.0 },
+  { name: "Lakshmipathy Balaji", team: "CSK", role: "Bowler", country: "India", fromYear: 2008, toYear: 2014, price: 1.0 },
+  { name: "Praveen Kumar", team: "RCB", role: "Bowler", country: "India", fromYear: 2008, toYear: 2017, price: 1.0 },
+  { name: "Vinay Kumar", team: "RCB", role: "Bowler", country: "India", fromYear: 2008, toYear: 2018, price: 1.0 },
+  { name: "Munaf Patel", team: "RR", role: "Bowler", country: "India", fromYear: 2008, toYear: 2017, price: 1.0 },
+  { name: "S Sreesanth", team: "KXIP", role: "Bowler", country: "India", fromYear: 2008, toYear: 2013, price: 1.0 },
+  { name: "Stuart Binny", team: "RR", role: "All-Rounder", country: "India", fromYear: 2010, toYear: 2019, price: 1.0 },
+  { name: "Ashok Dinda", team: "KKR", role: "Bowler", country: "India", fromYear: 2008, toYear: 2017, price: 1.0 },
+  { name: "Iqbal Abdulla", team: "KKR", role: "Bowler", country: "India", fromYear: 2008, toYear: 2017, price: 0.75 },
+  { name: "Rajat Bhatia", team: "DD", role: "All-Rounder", country: "India", fromYear: 2008, toYear: 2017, price: 0.75 },
+  { name: "Laxmi Ratan Shukla", team: "KKR", role: "All-Rounder", country: "India", fromYear: 2008, toYear: 2014, price: 0.75 },
+  { name: "Naman Ojha", team: "RR", role: "WK-Batter", country: "India", fromYear: 2009, toYear: 2018, price: 1.0 },
+  { name: "Saurabh Tiwary", team: "MI", role: "Batter", country: "India", fromYear: 2008, toYear: 2021, price: 1.0 },
+  { name: "Cheteshwar Pujara", team: "KKR", role: "Batter", country: "India", fromYear: 2010, toYear: 2021, price: 1.0 },
+  { name: "Murali Kartik", team: "KKR", role: "Bowler", country: "India", fromYear: 2008, toYear: 2014, price: 1.0 },
+  { name: "Kevin Pietersen", team: "RCB", role: "Batter", country: "England", fromYear: 2009, toYear: 2016, price: 2.0 },
+  { name: "Andrew Flintoff", team: "CSK", role: "All-Rounder", country: "England", fromYear: 2009, toYear: 2009, price: 2.0 },
+  { name: "Tillakaratne Dilshan", team: "DD", role: "All-Rounder", country: "Sri Lanka", fromYear: 2008, toYear: 2013, price: 1.5 },
+  { name: "Angelo Mathews", team: "KKR", role: "All-Rounder", country: "Sri Lanka", fromYear: 2009, toYear: 2017, price: 1.5 },
+  { name: "Chaminda Vaas", team: "DCH", role: "Bowler", country: "Sri Lanka", fromYear: 2008, toYear: 2010, price: 1.0 },
+  { name: "Dirk Nannes", team: "DD", role: "Bowler", country: "Australia", fromYear: 2009, toYear: 2013, price: 1.5 },
+  { name: "Shaun Tait", team: "RR", role: "Bowler", country: "Australia", fromYear: 2010, toYear: 2013, price: 1.5 },
+  { name: "Brad Hodge", team: "KKR", role: "Batter", country: "Australia", fromYear: 2008, toYear: 2014, price: 1.5 },
+  { name: "David Hussey", team: "KKR", role: "All-Rounder", country: "Australia", fromYear: 2008, toYear: 2014, price: 1.5 },
+  { name: "Cameron White", team: "RCB", role: "Batter", country: "Australia", fromYear: 2008, toYear: 2013, price: 1.5 },
+  { name: "Aaron Finch", team: "RR", role: "Batter", country: "Australia", fromYear: 2010, toYear: 2022, price: 1.5 },
+  { name: "James Faulkner", team: "RR", role: "All-Rounder", country: "Australia", fromYear: 2011, toYear: 2017, price: 1.5 },
+  { name: "Mitchell Johnson", team: "MI", role: "Bowler", country: "Australia", fromYear: 2013, toYear: 2018, price: 2.0 },
+  { name: "Doug Bollinger", team: "CSK", role: "Bowler", country: "Australia", fromYear: 2010, toYear: 2012, price: 1.5 },
+  { name: "Morne Morkel", team: "DD", role: "Bowler", country: "South Africa", fromYear: 2009, toYear: 2016, price: 1.5 },
+  { name: "JP Duminy", team: "MI", role: "All-Rounder", country: "South Africa", fromYear: 2009, toYear: 2018, price: 1.5 },
+  { name: "Johan Botha", team: "RR", role: "All-Rounder", country: "South Africa", fromYear: 2009, toYear: 2015, price: 1.0 },
+  { name: "Chris Morris", team: "CSK", role: "All-Rounder", country: "South Africa", fromYear: 2013, toYear: 2021, price: 2.0 },
+  { name: "Dwayne Smith", team: "MI", role: "All-Rounder", country: "West Indies", fromYear: 2008, toYear: 2017, price: 1.5 },
+  { name: "Lendl Simmons", team: "MI", role: "Batter", country: "West Indies", fromYear: 2014, toYear: 2017, price: 1.5 },
+  { name: "Darren Sammy", team: "SRH", role: "All-Rounder", country: "West Indies", fromYear: 2013, toYear: 2016, price: 1.5 },
+  { name: "Pawan Negi", team: "DD", role: "All-Rounder", country: "India", fromYear: 2012, toYear: 2020, price: 1.0 },
+  { name: "Mohit Sharma", team: "CSK", role: "Bowler", country: "India", fromYear: 2013, toYear: 2025, price: 1.5 },
+  { name: "Sandeep Lamichhane", team: "DD", role: "Bowler", country: "Nepal", fromYear: 2018, toYear: 2020, price: 0.75 },
+  { name: "Mustafizur Rahman", team: "SRH", role: "Bowler", country: "Bangladesh", fromYear: 2016, toYear: 2025, price: 1.5 },
+  { name: "Shakib Al Hasan", team: "KKR", role: "All-Rounder", country: "Bangladesh", fromYear: 2011, toYear: 2021, price: 1.5 },
+  { name: "Moises Henriques", team: "KKR", role: "All-Rounder", country: "Australia", fromYear: 2009, toYear: 2021, price: 1.5 },
+  { name: "Thisara Perera", team: "CSK", role: "All-Rounder", country: "Sri Lanka", fromYear: 2010, toYear: 2016, price: 1.0 },
+  { name: "Jesse Ryder", team: "RCB", role: "All-Rounder", country: "New Zealand", fromYear: 2009, toYear: 2012, price: 1.0 },
+  { name: "Jacob Oram", team: "CSK", role: "All-Rounder", country: "New Zealand", fromYear: 2008, toYear: 2013, price: 1.0 },
+  { name: "Kane Williamson", team: "SRH", role: "Batter", country: "New Zealand", fromYear: 2015, toYear: 2024, price: 2.0 },
+  { name: "Eoin Morgan", team: "RCB", role: "Batter", country: "England", fromYear: 2010, toYear: 2021, price: 1.5 },
+  { name: "Jason Roy", team: "GL", role: "Batter", country: "England", fromYear: 2017, toYear: 2023, price: 1.5 },
+  { name: "Jonny Bairstow", team: "SRH", role: "WK-Batter", country: "England", fromYear: 2019, toYear: 2025, price: 2.0 },
+  { name: "Liam Plunkett", team: "DD", role: "Bowler", country: "England", fromYear: 2018, toYear: 2018, price: 1.0 },
+  { name: "Kedar Jadhav", team: "DD", role: "All-Rounder", country: "India", fromYear: 2010, toYear: 2023, price: 1.0 },
+  { name: "Karun Nair", team: "RCB", role: "Batter", country: "India", fromYear: 2013, toYear: 2025, price: 1.0 },
+  { name: "Manan Vohra", team: "KXIP", role: "Batter", country: "India", fromYear: 2013, toYear: 2023, price: 0.75 },
+  { name: "Mandeep Singh", team: "KKR", role: "Batter", country: "India", fromYear: 2010, toYear: 2023, price: 1.0 },
+  { name: "Karn Sharma", team: "RCB", role: "Bowler", country: "India", fromYear: 2009, toYear: 2026, price: 1.0 },
+  { name: "Dhawal Kulkarni", team: "MI", role: "Bowler", country: "India", fromYear: 2008, toYear: 2021, price: 1.0 },
+  { name: "Varun Aaron", team: "DD", role: "Bowler", country: "India", fromYear: 2011, toYear: 2022, price: 1.0 },
+  { name: "Umesh Yadav", team: "DD", role: "Bowler", country: "India", fromYear: 2010, toYear: 2025, price: 1.5 },
+  { name: "Shardul Thakur", team: "KXIP", role: "All-Rounder", country: "India", fromYear: 2015, toYear: 2026, price: 1.5 },
+  { name: "Shreyas Gopal", team: "MI", role: "Bowler", country: "India", fromYear: 2014, toYear: 2024, price: 0.75 },
+  { name: "Murugan Ashwin", team: "RPS", role: "Bowler", country: "India", fromYear: 2016, toYear: 2023, price: 0.75 },
+  { name: "Krunal Pandya", team: "MI", role: "All-Rounder", country: "India", fromYear: 2016, toYear: 2026, price: 1.5 },
+  { name: "Suryakumar Yadav", team: "MI", role: "Batter", country: "India", fromYear: 2012, toYear: 2026, price: 2.0 },
+  { name: "Nitish Rana", team: "MI", role: "Batter", country: "India", fromYear: 2016, toYear: 2026, price: 1.5 },
+  { name: "Rishabh Pant", team: "DD", role: "WK-Batter", country: "India", fromYear: 2016, toYear: 2026, price: 2.0 },
+  { name: "Axar Patel", team: "KXIP", role: "All-Rounder", country: "India", fromYear: 2014, toYear: 2026, price: 2.0 },
+  { name: "Yuzvendra Chahal", team: "MI", role: "Bowler", country: "India", fromYear: 2011, toYear: 2026, price: 2.0 },
+  { name: "Sanju Samson", team: "RR", role: "WK-Batter", country: "India", fromYear: 2013, toYear: 2026, price: 2.0 },
+  { name: "KL Rahul", team: "RCB", role: "WK-Batter", country: "India", fromYear: 2013, toYear: 2026, price: 2.0 },
+  { name: "Rashid Khan", team: "SRH", role: "All-Rounder", country: "Afghanistan", fromYear: 2017, toYear: 2026, price: 2.0 },
+  { name: "Mohammad Nabi", team: "SRH", role: "All-Rounder", country: "Afghanistan", fromYear: 2017, toYear: 2024, price: 1.0 },
+  { name: "Mujeeb Ur Rahman", team: "KXIP", role: "Bowler", country: "Afghanistan", fromYear: 2018, toYear: 2021, price: 1.0 },
+  { name: "Kagiso Rabada", team: "DD", role: "Bowler", country: "South Africa", fromYear: 2017, toYear: 2026, price: 2.0 },
+  { name: "Shimron Hetmyer", team: "RCB", role: "Batter", country: "West Indies", fromYear: 2019, toYear: 2026, price: 2.0 },
+  { name: "Nicholas Pooran", team: "KXIP", role: "WK-Batter", country: "West Indies", fromYear: 2019, toYear: 2026, price: 2.0 },
+  { name: "Jason Holder", team: "CSK", role: "All-Rounder", country: "West Indies", fromYear: 2013, toYear: 2023, price: 1.5 },
+  { name: "Carlos Brathwaite", team: "DD", role: "All-Rounder", country: "West Indies", fromYear: 2016, toYear: 2019, price: 1.0 },
+  { name: "Corey Anderson", team: "MI", role: "All-Rounder", country: "New Zealand", fromYear: 2014, toYear: 2018, price: 1.5 },
+  { name: "Tim Southee", team: "CSK", role: "Bowler", country: "New Zealand", fromYear: 2011, toYear: 2023, price: 1.5 },
+  { name: "Colin Munro", team: "KKR", role: "Batter", country: "New Zealand", fromYear: 2016, toYear: 2019, price: 1.0 },
+  { name: "Lockie Ferguson", team: "RPS", role: "Bowler", country: "New Zealand", fromYear: 2017, toYear: 2026, price: 1.5 },
+  { name: "Mitchell McClenaghan", team: "MI", role: "Bowler", country: "New Zealand", fromYear: 2015, toYear: 2019, price: 1.5 },
+  { name: "Martin Guptill", team: "MI", role: "Batter", country: "New Zealand", fromYear: 2016, toYear: 2019, price: 1.0 },
+  { name: "Colin de Grandhomme", team: "KKR", role: "All-Rounder", country: "New Zealand", fromYear: 2017, toYear: 2019, price: 1.0 },
   { name: "Dhruv Jurel", team: "RR", role: "WK-Batter", country: "India", fromYear: 2023, toYear: 2026, price: 1.5 },
   { name: "Shimron Hetmyer", team: "RR", role: "Batter", country: "Overseas", fromYear: 2019, toYear: 2026, price: 2.0 },
   { name: "Wanindu Hasaranga", team: "RR", role: "All-Rounder", style: "Right-arm Leg-Spin", country: "Overseas", fromYear: 2021, toYear: 2026, price: 2.0 },
@@ -210,7 +349,7 @@ function getEraPool(year) {
   const pool = [];
   const pushPlayer = (p) => {
     if (!p?.name) return;
-    if ((p.fromYear && y < p.fromYear) || (p.toYear && y > p.toYear)) return;
+    if (!isPlayerActiveInYear(p, y)) return;
     const k = p.name.toLowerCase();
     if (seen.has(k)) return;
     seen.add(k);
@@ -230,13 +369,24 @@ function getEraPool(year) {
 }
 
 function getStartingPurse(year) {
-  return MEGA_YEARS.has(Number(year)) ? 120.0 : 65.0;
+  const y = Number(year || 2025);
+  if (y === 2008) return 50.0;
+  if (y <= 2011) return 55.0;
+  if (y <= 2014) return 60.0;
+  if (y <= 2017) return 66.0;
+  if (y === 2018) return 80.0;
+  if (y <= 2021) return 85.0;
+  if (y === 2022) return 90.0;
+  if (y <= 2024) return 95.0;
+  return 120.0;
 }
 
 function getMaxRetentions(year) {
-  const y = Number(year);
+  const y = Number(year || 2025);
   if (y === 2008) return 0;
-  return MEGA_YEARS.has(y) ? 6 : 8;
+  if (y === 2011 || y === 2022) return 4;
+  if (y === 2014 || y === 2018) return 5;
+  return 6;
 }
 
 function runAIRetentions(franchises, year) {
