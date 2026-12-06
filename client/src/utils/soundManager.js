@@ -4,6 +4,8 @@ let audioCtx = null;
 let masterBus = null;
 let stadiumDelaySend = null;
 let currentHtmlAudio = null;
+let currentSfxAudio = null;
+let sfxTimers = [];
 let activeNodes = [];
 let activeTimers = [];
 
@@ -70,7 +72,23 @@ function getAudioContext() {
   return audioCtx;
 }
 
+export function stopSfx() {
+  sfxTimers.forEach((t) => {
+    clearTimeout(t);
+    clearInterval(t);
+  });
+  sfxTimers = [];
+  if (currentSfxAudio) {
+    try {
+      currentSfxAudio.pause();
+      currentSfxAudio.currentTime = 0;
+    } catch {}
+    currentSfxAudio = null;
+  }
+}
+
 export function stopMatchAnthem() {
+  stopSfx();
   activeTimers.forEach((t) => clearTimeout(t));
   activeTimers = [];
   activeNodes.forEach((n) => {
@@ -291,23 +309,51 @@ export async function playMatchAnthem() {
 
 const optionalAudioCache = new Map();
 
-async function tryPlayOptionalSfx(url, volume = 0.65) {
-  try {
-    let available = optionalAudioCache.get(url);
-    if (available === undefined) {
-      const res = await fetch(url, { method: "HEAD" });
-      const ct = res.headers.get("content-type") || "";
-      available = Boolean(res.ok && ct.includes("audio"));
-      optionalAudioCache.set(url, available);
+async function tryPlayOptionalSfx(urls, volume = 0.65) {
+  const list = Array.isArray(urls) ? urls : [urls];
+  for (const url of list) {
+    try {
+      let available = optionalAudioCache.get(url);
+      if (available === undefined) {
+        const res = await fetch(url, { method: "HEAD" });
+        const ct = res.headers.get("content-type") || "";
+        available = Boolean(res.ok && ct.includes("audio"));
+        optionalAudioCache.set(url, available);
+      }
+      if (!available) continue;
+      stopSfx();
+      const audio = new Audio(url);
+      audio.volume = volume;
+      currentSfxAudio = audio;
+      await audio.play();
+
+      // Fade out smoothly around 4.5s and stop completely at 5.0s max
+      const fadeStart = setTimeout(() => {
+        if (!currentSfxAudio || currentSfxAudio !== audio) return;
+        const fadeStep = setInterval(() => {
+          if (!currentSfxAudio || currentSfxAudio !== audio || audio.volume <= 0.06) {
+            clearInterval(fadeStep);
+            return;
+          }
+          audio.volume = Math.max(0, +(audio.volume - 0.1).toFixed(2));
+        }, 70);
+        sfxTimers.push(fadeStep);
+      }, 4450);
+
+      const hardStop = setTimeout(() => {
+        if (currentSfxAudio === audio) stopSfx();
+      }, 5000);
+
+      sfxTimers.push(fadeStart, hardStop);
+      audio.onended = () => {
+        if (currentSfxAudio === audio) stopSfx();
+      };
+      return true;
+    } catch {
+      continue;
     }
-    if (!available) return false;
-    const audio = new Audio(url);
-    audio.volume = volume;
-    await audio.play();
-    return true;
-  } catch {
-    return false;
   }
+  return false;
 }
 
 function scheduleBatCrack(ctx, startTime, power = 1) {
@@ -397,7 +443,7 @@ function scheduleApplauseShimmer(ctx, startTime, duration = 2.2, peak = 0.22) {
 
 export async function playFourSfx() {
   if (getMuted()) return;
-  if (await tryPlayOptionalSfx("/audio/crowd-4.mp3", 0.65)) return;
+  if (await tryPlayOptionalSfx(["/audio/crowd-4.wav", "/audio/crowd-4.mp3"], 0.65)) return;
   const ctx = getAudioContext();
   if (!ctx) return;
   const now = ctx.currentTime;
@@ -408,7 +454,7 @@ export async function playFourSfx() {
 
 export async function playSixSfx() {
   if (getMuted()) return;
-  if (await tryPlayOptionalSfx("/audio/crowd-6.mp3", 0.7)) return;
+  if (await tryPlayOptionalSfx(["/audio/crowd-6.wav", "/audio/crowd-6.mp3"], 0.7)) return;
   const ctx = getAudioContext();
   if (!ctx) return;
   const now = ctx.currentTime;
@@ -419,7 +465,7 @@ export async function playSixSfx() {
 
 export async function playWicketSfx() {
   if (getMuted()) return;
-  if (await tryPlayOptionalSfx("/audio/crowd-wicket.mp3", 0.7)) return;
+  if (await tryPlayOptionalSfx(["/audio/crowd-wicket.wav", "/audio/crowd-wicket.mp3"], 0.7)) return;
   const ctx = getAudioContext();
   if (!ctx) return;
   const now = ctx.currentTime;

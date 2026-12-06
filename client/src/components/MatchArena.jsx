@@ -348,6 +348,7 @@ export default function MatchArena({
   const [isSuperOver, setIsSuperOver] = useState(false);
   const [tiedMainScore, setTiedMainScore] = useState(null);
   const [cooldownSec, setCooldownSec] = useState(0);
+  const [celebrationSec, setCelebrationSec] = useState(0);
   const [fastMode, setFastMode] = useState(true);
   const [currentOverBalls, setCurrentOverBalls] = useState([]);
   const [firstInningsBatters, setFirstInningsBatters] = useState([]);
@@ -410,6 +411,12 @@ export default function MatchArena({
     const t = setTimeout(() => setCooldownSec((c) => Math.max(0, c - 1)), 1000);
     return () => clearTimeout(t);
   }, [cooldownSec, soloOver]);
+
+  useEffect(() => {
+    if (celebrationSec <= 0) return;
+    const t = setTimeout(() => setCelebrationSec((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [celebrationSec]);
 
   useEffect(() => {
     if (privateCooldown <= 0) return;
@@ -500,6 +507,7 @@ export default function MatchArena({
     setIsSuperOver(false);
     setTiedMainScore(null);
     setCooldownSec(0);
+    setCelebrationSec(0);
     setCurrentOverBalls([]);
     setSoloComment("1st Innings: Play your opening ball!");
   }
@@ -577,8 +585,11 @@ export default function MatchArena({
       else if (lastBall === "6") playSixSfx();
       else if (lastBall === "4") playFourSfx();
       if (data.matchOver) {
+        setCelebrationSec(0);
         stopMatchAnthem();
         playTrophySfx();
+      } else if (lastBall === "W" || lastBall === "6" || lastBall === "4") {
+        setCelebrationSec(5);
       }
       applyRoomUpdate(data);
     }
@@ -926,6 +937,7 @@ export default function MatchArena({
       let userWon = userBatsFirst ? !chasedSuccessfully : chasedSuccessfully;
       const wktsRemaining = Math.max(1, nextBatters.length - 1 - nextWkts);
       setCooldownSec(0);
+      setCelebrationSec(0);
       setCompletedMatchTeams({ user: soloUserTeam, opp: soloOppTeam });
       setSoloOver(true);
       stopMatchAnthem();
@@ -976,7 +988,9 @@ export default function MatchArena({
           .finally(() => setSubmittingResult(false));
       }
     } else {
-      setCooldownSec(fastMode ? 1 : 5);
+      const isBigEvent = out || run === 4 || run === 6;
+      if (isBigEvent) setCelebrationSec(5);
+      setCooldownSec(isBigEvent ? 5 : (fastMode ? 1 : 5));
       setSoloComment(outcome.text);
     }
   }
@@ -1039,6 +1053,8 @@ export default function MatchArena({
 
   function simulateBalls(count) {
     if (soloOver || tossStage !== "done") return;
+    setCelebrationSec(0);
+    setCooldownSec(0);
     let curInnings = innings;
     let curRuns = runs;
     let curWkts = wickets;
@@ -1363,6 +1379,7 @@ export default function MatchArena({
 
   function handleLeaveLeagueRoom(isPublic) {
     stopMatchAnthem();
+    setCelebrationSec(0);
     const r = isPublic ? onlineLeagueRoom : privateLeagueRoom;
     if (r?.code) socket.emit("leave_league_room", { code: r.code, clientId });
     if (isPublic) {
@@ -1385,6 +1402,7 @@ export default function MatchArena({
 
   function handleLeavePrivateRoom() {
     stopMatchAnthem();
+    setCelebrationSec(0);
     if (privateCode) socket.emit("leave_room", { code: privateCode });
     try {
       sessionStorage.removeItem("ipl_mern_private_room");
@@ -1423,6 +1441,7 @@ export default function MatchArena({
 
   function handleCancelOrLeaveOnline() {
     stopMatchAnthem();
+    setCelebrationSec(0);
     if (onlineSearching) {
       socket.emit("cancel_online_search");
     }
@@ -1765,7 +1784,9 @@ export default function MatchArena({
             <div className="space-y-3">
               {!roomObj.matchOver && (
                 <div className="text-xs font-semibold">
-                  {myPendingMove || waitingForOpponent ? (
+                  {celebrationSec > 0 ? (
+                    <span className="text-emerald-300">🎉 Stadium cheering... Next ball in {celebrationSec}s</span>
+                  ) : myPendingMove || waitingForOpponent ? (
                     <span className="text-amber-300">Move locked ({myPendingMove || "submitted"}) — Waiting for opponent&apos;s move...</span>
                   ) : oppPendingMove ? (
                     <span className="text-emerald-400">Opponent locked in! Pick your move:</span>
@@ -1783,7 +1804,7 @@ export default function MatchArena({
                       ? ["defend", "1", "4", "6"].map((act) => (
                           <button
                             key={act}
-                            disabled={isSubmitting || Boolean(myPendingMove)}
+                            disabled={isSubmitting || Boolean(myPendingMove) || celebrationSec > 0}
                             onClick={() => {
                               setIsSubmitting(true);
                               setWaitingForOpponent(true);
@@ -1797,7 +1818,7 @@ export default function MatchArena({
                       : getBowlerDeliveries(roomObj.bowlerStats?.[roomObj.activeBowlerId] || BOWLERS[0]).map((d) => (
                           <button
                             key={d.id}
-                            disabled={isSubmitting || Boolean(myPendingMove)}
+                            disabled={isSubmitting || Boolean(myPendingMove) || celebrationSec > 0}
                             onClick={() => {
                               setIsSubmitting(true);
                               setWaitingForOpponent(true);
@@ -2167,7 +2188,7 @@ export default function MatchArena({
                 ? ["defend", "1", "4", "6"].map((act) => (
                     <button
                       key={act}
-                      disabled={cooldownSec > 0}
+                      disabled={cooldownSec > 0 || celebrationSec > 0}
                       onClick={() => playSoloBall(act)}
                       className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white px-4 py-2 rounded-xl text-xs font-semibold uppercase cursor-pointer"
                     >
@@ -2177,7 +2198,7 @@ export default function MatchArena({
                 : bowlerDeliveries.map((d) => (
                     <button
                       key={d.id}
-                      disabled={cooldownSec > 0}
+                      disabled={cooldownSec > 0 || celebrationSec > 0}
                       onClick={() => playSoloBall(d.id)}
                       className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:bg-slate-800 disabled:text-slate-500 ${
                         d.isSignature
@@ -2227,7 +2248,11 @@ export default function MatchArena({
                   Use Impact Player: {validImpactPlayer.name}
                 </button>
               )}
-              {cooldownSec > 0 && <span className="text-xs font-semibold text-amber-300 ml-1">Next ball in {cooldownSec}s...</span>}
+              {celebrationSec > 0 ? (
+                <span className="text-xs font-semibold text-emerald-300 ml-1">🎉 Stadium cheering... Next ball in {celebrationSec}s</span>
+              ) : cooldownSec > 0 && (
+                <span className="text-xs font-semibold text-amber-300 ml-1">Next ball in {cooldownSec}s...</span>
+              )}
             </div>
           )}
 
