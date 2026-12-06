@@ -212,15 +212,17 @@ export default function App() {
   }
 
   async function handleCareerNewSeason() {
+    const prevTeam = userTeam || "CSK";
     setMySquad([]);
     setCareerXI([]);
     setImpactPlayer(null);
     setCaptainId("");
     setViceCaptainId("");
+    setUserTeam("");
     setCareerStep("team_select");
     setCareerSubTab("step");
     try {
-      const fresh = await startNewSeason(userTeam, authUser.userId, "team_select", auctionYear);
+      const fresh = await startNewSeason(prevTeam, authUser.userId, "team_select", auctionYear);
       if (fresh) setSeasonMeta(fresh);
     } catch (e) {}
   }
@@ -232,17 +234,19 @@ export default function App() {
       }
       localStorage.removeItem("ipl_mern_auction_purse");
     } catch {}
+    const prevTeam = userTeam || "CSK";
     setMySquad([]);
     setCareerXI([]);
     setImpactPlayer(null);
     setCaptainId("");
     setViceCaptainId("");
+    setUserTeam("");
     setCareerStep("team_select");
     setCareerSubTab("step");
     try {
       await saveCareerProgress({
         userId: authUser.userId,
-        userTeam,
+        userTeam: prevTeam,
         currentStep: "team_select",
         draftedSquad: [],
         playingXI: [],

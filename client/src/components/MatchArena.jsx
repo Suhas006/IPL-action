@@ -80,6 +80,7 @@ function getTeamBatters(team, squad = [], excludeNames = [], yrNum = 2025) {
   const sameTeamFallback = PLAYERS.filter(
     (p) =>
       getPlayerTeamForYear(p, yrNum) === team &&
+      isPlayerActiveInYear(p, yrNum) &&
       !excluded.has(p.name.toLowerCase()) &&
       !combined.some((b) => b.name.toLowerCase() === p.name.toLowerCase())
   ).map((p) => ({ name: p.name, role: p.role, style: p.style || "" }));
@@ -124,7 +125,7 @@ function getFullFranchiseSquad(team, yrNum = 2025) {
 
   // If historical year leaves < 11, pad ONLY with players from the SAME franchise (never cross-team stars)
   if (list.length < 11) {
-    PLAYERS.filter((p) => getPlayerTeamForYear(p, yrNum) === team).forEach(addPlayer);
+    PLAYERS.filter((p) => getPlayerTeamForYear(p, yrNum) === team && isPlayerActiveInYear(p, yrNum)).forEach(addPlayer);
     (TEAM_ROSTERS[team]?.batters || []).forEach((b) => addPlayer({ name: b.name, role: b.role || "Batter" }));
     (TEAM_ROSTERS[team]?.bowlers || []).forEach((bw) => addPlayer({ name: bw.name, role: bw.role || "Bowler", style: bw.style || "" }));
   }
@@ -167,6 +168,7 @@ function getTeamBowlers(team, excludeNames = [], userSquad = [], yrNum = 2025) {
   const sameTeamBowlers = PLAYERS.filter(
     (p) =>
       getPlayerTeamForYear(p, yrNum) === team &&
+      isPlayerActiveInYear(p, yrNum) &&
       (p.role === "Bowler" || p.role === "All-Rounder") &&
       !excluded.has(p.name.toLowerCase()) &&
       !primary.some((eb) => eb.name.toLowerCase() === p.name.toLowerCase())
@@ -1708,6 +1710,17 @@ export default function MatchArena({
             <div className="text-lg font-bold text-emerald-400">
               {roomBattingTeam}: {roomObj.totalRuns}/{roomObj.totalWickets} ({Math.floor(roomObj.totalBalls / 6)}.{roomObj.totalBalls % 6} ov)
             </div>
+            {(() => {
+              const curBat = (roomObj.batters || [])[roomObj.strikerIdx || 0];
+              const curBowl = roomObj.bowlerStats?.[roomObj.activeBowlerId] || Object.values(roomObj.bowlerStats || {})[0];
+              return (
+                <div className="text-xs text-slate-300 mt-0.5">
+                  Striker: <strong className="text-white">{curBat?.name || "Batter"}</strong> ({curBat?.runs || 0}*)
+                  {" • "}
+                  Bowler: <strong className="text-white">{curBowl?.name || "Bowler"}</strong> ({curBowl?.style || curBowl?.role || "Bowler"})
+                </div>
+              );
+            })()}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] uppercase tracking-wider text-slate-400 mr-1">This Over:</span>

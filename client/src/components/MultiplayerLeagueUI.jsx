@@ -486,6 +486,18 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
           <div className="text-xs font-bold text-emerald-400">
             LIVE MATCH: {liveMatch.home} vs {liveMatch.away} • {liveMatch.matchState.totalRuns}/{liveMatch.matchState.totalWickets} ({Math.floor(liveMatch.matchState.totalBalls / 6)}.{liveMatch.matchState.totalBalls % 6} ov)
           </div>
+          {(() => {
+            const ms = liveMatch.matchState;
+            const curBat = (ms.batters || [])[ms.strikerIdx || 0];
+            const curBowl = ms.bowlerStats?.[ms.activeBowlerId] || Object.values(ms.bowlerStats || {})[0];
+            return (
+              <div className="text-xs text-slate-300">
+                Striker: <strong className="text-white">{curBat?.name || "Batter"}</strong> ({curBat?.runs || 0}*)
+                {" • "}
+                Bowler: <strong className="text-white">{curBowl?.name || "Bowler"}</strong> ({curBowl?.style || curBowl?.role || "Bowler"})
+              </div>
+            );
+          })()}
           <p className="text-xs text-slate-200">{liveMatch.matchState.commentary}</p>
           {(() => {
             const ms = liveMatch.matchState;
