@@ -17,6 +17,14 @@ import {
   resolveSkillOutcome,
   rollMatchDayForm
 } from "../utils/cricketEngine.js";
+import {
+  playFourSfx,
+  playMatchAnthem,
+  playSixSfx,
+  playTrophySfx,
+  playWicketSfx,
+  stopMatchAnthem
+} from "../utils/soundManager.js";
 
 function withBatterForm(b) {
   const form = rollMatchDayForm();
@@ -516,6 +524,7 @@ export default function MatchArena({
   }
 
   function handleUserTossChoice(choice) {
+    playMatchAnthem();
     const batsFirst = choice === "bat";
     setUserBatsFirst(batsFirst);
     setTossSummary(`${soloUserTeam} won the toss and elected to ${choice} first`);
@@ -563,6 +572,14 @@ export default function MatchArena({
       lastBallKeyRef.current = ballKey;
       setWaitingForOpponent(false);
       setIsSubmitting(false);
+      const lastBall = (data.recentBalls || [])[data.recentBalls.length - 1];
+      if (lastBall === "W") playWicketSfx();
+      else if (lastBall === "6") playSixSfx();
+      else if (lastBall === "4") playFourSfx();
+      if (data.matchOver) {
+        stopMatchAnthem();
+        playTrophySfx();
+      }
       applyRoomUpdate(data);
     }
 
@@ -790,6 +807,9 @@ export default function MatchArena({
     });
     const run = outcome.runs;
     const out = outcome.isWicket;
+    if (out) playWicketSfx();
+    else if (run === 6) playSixSfx();
+    else if (run === 4) playFourSfx();
 
     const nextBalls = balls + 1;
     const ballLabel = out ? "W" : String(run);
@@ -908,6 +928,8 @@ export default function MatchArena({
       setCooldownSec(0);
       setCompletedMatchTeams({ user: soloUserTeam, opp: soloOppTeam });
       setSoloOver(true);
+      stopMatchAnthem();
+      playTrophySfx();
 
       let resultText = "";
       if (nextRuns === firstScore && isSuperOver) {
@@ -1340,6 +1362,7 @@ export default function MatchArena({
   }
 
   function handleLeaveLeagueRoom(isPublic) {
+    stopMatchAnthem();
     const r = isPublic ? onlineLeagueRoom : privateLeagueRoom;
     if (r?.code) socket.emit("leave_league_room", { code: r.code, clientId });
     if (isPublic) {
@@ -1361,6 +1384,7 @@ export default function MatchArena({
   }
 
   function handleLeavePrivateRoom() {
+    stopMatchAnthem();
     if (privateCode) socket.emit("leave_room", { code: privateCode });
     try {
       sessionStorage.removeItem("ipl_mern_private_room");
@@ -1398,6 +1422,7 @@ export default function MatchArena({
   }
 
   function handleCancelOrLeaveOnline() {
+    stopMatchAnthem();
     if (onlineSearching) {
       socket.emit("cancel_online_search");
     }
@@ -1628,14 +1653,14 @@ export default function MatchArena({
                 <div className="flex justify-center gap-3">
                   <button
                     disabled={!canCallToss}
-                    onClick={() => socket.emit("call_toss", { code: roomObj.code, call: "Heads" })}
+                    onClick={() => { playMatchAnthem(); socket.emit("call_toss", { code: roomObj.code, call: "Heads" }); }}
                     className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer"
                   >
                     Heads
                   </button>
                   <button
                     disabled={!canCallToss}
-                    onClick={() => socket.emit("call_toss", { code: roomObj.code, call: "Tails" })}
+                    onClick={() => { playMatchAnthem(); socket.emit("call_toss", { code: roomObj.code, call: "Tails" }); }}
                     className="bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer"
                   >
                     Tails
@@ -1655,13 +1680,13 @@ export default function MatchArena({
               {role === roomObj.tossWinnerRole ? (
                 <div className="flex justify-center gap-3">
                   <button
-                    onClick={() => socket.emit("choose_bat_bowl", { code: roomObj.code, choice: "bat" })}
+                    onClick={() => { playMatchAnthem(); socket.emit("choose_bat_bowl", { code: roomObj.code, choice: "bat" }); }}
                     className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer"
                   >
                     Bat First
                   </button>
                   <button
-                    onClick={() => socket.emit("choose_bat_bowl", { code: roomObj.code, choice: "bowl" })}
+                    onClick={() => { playMatchAnthem(); socket.emit("choose_bat_bowl", { code: roomObj.code, choice: "bowl" }); }}
                     className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer"
                   >
                     Bowl First
@@ -1963,7 +1988,7 @@ export default function MatchArena({
               <div className="bg-amber-950/50 border border-amber-500/40 rounded-xl p-3 text-sm font-bold text-amber-300">
                 {tossSummary}
               </div>
-              <button onClick={() => setTossStage("done")} className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-6 py-2.5 rounded-xl text-xs cursor-pointer">
+              <button onClick={() => { playMatchAnthem(); setTossStage("done"); }} className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-6 py-2.5 rounded-xl text-xs cursor-pointer">
                 Start Match
               </button>
             </div>

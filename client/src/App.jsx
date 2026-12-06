@@ -10,6 +10,7 @@ import GuessPlayer from "./components/GuessPlayer.jsx";
 import Predictions from "./components/Predictions.jsx";
 import AdBanner from "./components/AdBanner.jsx";
 import PolicyFooter from "./components/PolicyFooter.jsx";
+import { getMuted, stopMatchAnthem, toggleMuted } from "./utils/soundManager.js";
 
 const MEGA_YEARS = new Set(["2008", "2011", "2014", "2018", "2022", "2025"]);
 const IPL_YEARS = Array.from({ length: 2026 - 2008 + 1 }, (_, i) => String(2008 + i)).reverse();
@@ -50,6 +51,7 @@ export default function App() {
   const [seasonMeta, setSeasonMeta] = useState(null);
   const [loadingResume, setLoadingResume] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [isMuted, setIsMuted] = useState(() => getMuted());
 
   useEffect(() => {
     if (!authUser) return;
@@ -114,6 +116,7 @@ export default function App() {
   }
 
   async function handleLogout() {
+    stopMatchAnthem();
     setLoggingOut(true);
     try {
       if (authUser?.isGuest && authUser?.userId) {
@@ -283,13 +286,22 @@ export default function App() {
                 )}
               </p>
             </div>
-            <button
-              onClick={handleLogout}
-              disabled={loggingOut}
-              className="bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
-            >
-              {loggingOut ? "Logging out..." : "Logout"}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsMuted(toggleMuted())}
+                className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
+              >
+                {isMuted ? "🔇 Muted" : "🔊 Music ON"}
+              </button>
+              <button
+                onClick={handleLogout}
+                disabled={loggingOut}
+                className="bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
+              >
+                {loggingOut ? "Logging out..." : "Logout"}
+              </button>
+            </div>
           </div>
 
           <nav className="flex flex-wrap gap-2 pt-3 border-t border-slate-800">

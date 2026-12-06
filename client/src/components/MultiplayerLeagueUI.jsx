@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { socket } from "../api/client.js";
 import { BOWLERS, getAuctionRulesForYear, getPlayerTeamForYear, OFFICIAL_2025_RETENTIONS, PLAYERS, RETENTION_SLABS, TEAM_ROSTERS } from "../data/players.js";
 import { getBowlerDeliveries } from "../utils/cricketEngine.js";
+import { playFourSfx, playMatchAnthem, playSixSfx, playTrophySfx, playWicketSfx, stopMatchAnthem } from "../utils/soundManager.js";
 import PlayingXI from "./PlayingXI.jsx";
 
 export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave }) {
@@ -17,6 +18,28 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
   useEffect(() => {
     setBusyAction("");
   }, [room?.phase, room?.auctionIdx, room?.currentRound, room?.schedule]);
+
+  useEffect(() => {
+    if (room?.phase === "champion") {
+      stopMatchAnthem();
+      playTrophySfx();
+    }
+  }, [room?.phase]);
+
+  const lastLiveBallRef = useRef("");
+  useEffect(() => {
+    const rObj = room?.schedule?.[room?.currentRound];
+    const lm = rObj?.matches?.find((m) => m.status === "live" && (m.home === myTeam || m.away === myTeam));
+    if (!lm?.matchState) return;
+    const key = `${lm.id}:${lm.matchState.innings}:${lm.matchState.totalBalls}`;
+    if (lm.matchState.totalBalls > 0 && lastLiveBallRef.current !== key) {
+      lastLiveBallRef.current = key;
+      const last = (lm.matchState.recentBalls || [])[lm.matchState.recentBalls.length - 1];
+      if (last === "W") playWicketSfx();
+      else if (last === "6") playSixSfx();
+      else if (last === "4") playFourSfx();
+    }
+  }, [room?.schedule, room?.currentRound, myTeam]);
 
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 500);
@@ -568,6 +591,7 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
                         <button
                           disabled={Boolean(busyAction)}
                           onClick={() => {
+                            playMatchAnthem();
                             setBusyAction(`play-${m.id}`);
                             socket.emit("start_live_league_match", { code: room.code, matchId: m.id });
                           }}
