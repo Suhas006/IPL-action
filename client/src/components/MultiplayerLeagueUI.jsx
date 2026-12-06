@@ -16,7 +16,7 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
 
   useEffect(() => {
     setBusyAction("");
-  }, [room?.phase, room?.auctionIdx, room?.currentRound]);
+  }, [room?.phase, room?.auctionIdx, room?.currentRound, room?.schedule]);
 
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 500);
@@ -554,17 +554,25 @@ export default function MultiplayerLeagueUI({ room, myTeam, clientId, onLeave })
                     <div className="flex gap-2">
                       {m.status !== "live" && (
                         <button
-                          onClick={() => socket.emit("start_live_league_match", { code: room.code, matchId: m.id })}
-                          className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
+                          disabled={Boolean(busyAction)}
+                          onClick={() => {
+                            setBusyAction(`play-${m.id}`);
+                            socket.emit("start_live_league_match", { code: room.code, matchId: m.id });
+                          }}
+                          className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
                         >
-                          Play Match
+                          {busyAction === `play-${m.id}` ? "Starting..." : "Play Match"}
                         </button>
                       )}
                       <button
-                        onClick={() => socket.emit("sim_league_match", { code: room.code, matchId: m.id })}
-                        className="bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
+                        disabled={Boolean(busyAction)}
+                        onClick={() => {
+                          setBusyAction(`sim-${m.id}`);
+                          socket.emit("sim_league_match", { code: room.code, matchId: m.id });
+                        }}
+                        className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
                       >
-                        Sim Match
+                        {busyAction === `sim-${m.id}` ? "Simming..." : "Sim Match"}
                       </button>
                     </div>
                   )}

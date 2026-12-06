@@ -6,7 +6,7 @@ import {
   startNewSeason,
   submitMatchResult
 } from "../api/client.js";
-import { BOWLERS, getPlayerTeamForYear, getTeamsForYear, PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
+import { BOWLERS, getPlayerTeamForYear, getTeamsForYear, isPlayerActiveInYear, PLAYERS, TEAM_ROSTERS, TEAMS } from "../data/players.js";
 import PlayingXI from "./PlayingXI.jsx";
 import MultiplayerLeagueUI from "./MultiplayerLeagueUI.jsx";
 import {
@@ -37,7 +37,7 @@ function isPlayerValidForYear(name, yrNum) {
   if (!yrNum) return true;
   const found = PLAYERS.find((p) => p.name.toLowerCase() === String(name || "").toLowerCase());
   if (found) {
-    return (!found.fromYear || yrNum >= found.fromYear) && (!found.toYear || yrNum <= found.toYear);
+    return isPlayerActiveInYear(found, yrNum);
   }
   return yrNum >= 2020;
 }
@@ -60,8 +60,7 @@ function getTeamBatters(team, squad = [], excludeNames = [], yrNum = 2025) {
   const eraTeamPlayers = PLAYERS.filter(
     (p) =>
       getPlayerTeamForYear(p, yrNum) === team &&
-      (!p.fromYear || yrNum >= p.fromYear) &&
-      (!p.toYear || yrNum <= p.toYear) &&
+      isPlayerActiveInYear(p, yrNum) &&
       !excluded.has(p.name.toLowerCase())
   ).map((p) => ({ name: p.name, role: p.role, style: p.style || "" }));
 
@@ -150,8 +149,7 @@ function getTeamBowlers(team, excludeNames = [], userSquad = [], yrNum = 2025) {
     (p) =>
       getPlayerTeamForYear(p, yrNum) === team &&
       (p.role === "Bowler" || p.role === "All-Rounder") &&
-      (!p.fromYear || yrNum >= p.fromYear) &&
-      (!p.toYear || yrNum <= p.toYear) &&
+      isPlayerActiveInYear(p, yrNum) &&
       !excluded.has(p.name.toLowerCase())
   ).map((p) => ({ id: p.id, name: p.name, style: p.style, role: p.role }));
 

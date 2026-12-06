@@ -111,6 +111,14 @@ function advanceLeagueSeasonRound(room) {
   const rounds = room.schedule || [];
   if (room.currentRound < rounds.length) {
     const roundObj = rounds[room.currentRound];
+    // Wait until all human-involving matches in this round are completed before simming AI-vs-AI fixtures
+    const humanMatches = roundObj.matches.filter(
+      (m) => !room.franchises[m.home]?.isAI || !room.franchises[m.away]?.isAI
+    );
+    if (!humanMatches.every((m) => m.status === "done")) {
+      return;
+    }
+
     // Auto-sim AI vs AI matches in the current round
     roundObj.matches.forEach((m) => {
       if (m.status === "done") return;

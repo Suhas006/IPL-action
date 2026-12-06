@@ -68,9 +68,11 @@ export default function Predictions({ username = "Guest", userId = "" }) {
     setLoading(true);
     fetchPredictions(userId)
       .then((data) => {
-        if (!cancelled && Array.isArray(data)) setList(data);
+        if (!cancelled) setList(Array.isArray(data) ? data : []);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setList([]);
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });

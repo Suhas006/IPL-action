@@ -376,9 +376,9 @@ export default function App() {
                     <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
                       {getTeamsForYear(auctionYear).map((t) => (
                         <button
-                          key={t}
+                          key={`${auctionYear}-${t}`}
                           onClick={() => handleSelectCareerTeam(t)}
-                          className="bg-slate-950 hover:bg-indigo-600/20 border border-slate-800 hover:border-indigo-500 rounded-xl p-4 text-center transition cursor-pointer"
+                          className="bg-slate-950 hover:bg-indigo-600/20 border border-slate-800 hover:border-indigo-500 focus:outline-none rounded-xl p-4 text-center transition cursor-pointer"
                         >
                           <div className="text-base font-extrabold text-white">{t}</div>
                           <div className="text-[11px] text-slate-400 mt-0.5 truncate">{getTeamFullName(t, auctionYear) || `IPL ${auctionYear}`}</div>

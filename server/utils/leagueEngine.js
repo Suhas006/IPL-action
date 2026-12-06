@@ -74,7 +74,9 @@ const PLAYER_TENURES = {
   "jaydev unadkat": [[2010, 2012, "KKR"], [2013, 2013, "RCB"], [2014, 2015, "DD"], [2016, 2016, "KKR"], [2017, 2017, "RPS"], [2018, 2021, "RR"], [2022, 2022, "MI"], [2023, 2023, "LSG"], [2024, 2026, "SRH"]],
   "manoj tiwary": [[2008, 2009, "DD"], [2010, 2013, "KKR"], [2014, 2015, "DD"], [2017, 2017, "RPS"], [2018, 2018, "KXIP"]],
   "ruturaj gaikwad": [[2020, 2026, "CSK"]],
-  "jofra archer": [[2018, 2020, "RR"], [2023, 2023, "MI"], [2025, 2026, "RR"]]
+  "jofra archer": [[2018, 2020, "RR"], [2023, 2023, "MI"], [2025, 2026, "RR"]],
+  "dale steyn": [[2008, 2010, "RCB"], [2011, 2012, "DCH"], [2013, 2015, "SRH"], [2016, 2016, "GL"], [2019, 2020, "RCB"]],
+  "zaheer khan": [[2008, 2008, "RCB"], [2009, 2010, "MI"], [2011, 2013, "RCB"], [2014, 2014, "MI"], [2015, 2017, "DD"]]
 };
 
 function isPlayerActiveInYear(player, year) {
@@ -282,6 +284,73 @@ const EXTRA_REAL_PLAYERS = [
   { name: "Mitchell McClenaghan", team: "MI", role: "Bowler", country: "New Zealand", fromYear: 2015, toYear: 2019, price: 1.5 },
   { name: "Martin Guptill", team: "MI", role: "Batter", country: "New Zealand", fromYear: 2016, toYear: 2019, price: 1.0 },
   { name: "Colin de Grandhomme", team: "KKR", role: "All-Rounder", country: "New Zealand", fromYear: 2017, toYear: 2019, price: 1.0 },
+  { name: "Stephen Fleming", team: "CSK", role: "Batter", country: "New Zealand", fromYear: 2008, toYear: 2008, price: 1.5 },
+  { name: "Joginder Sharma", team: "CSK", role: "All-Rounder", country: "India", fromYear: 2008, toYear: 2011, price: 0.75 },
+  { name: "Manpreet Gony", team: "CSK", role: "Bowler", country: "India", fromYear: 2008, toYear: 2017, price: 0.75 },
+  { name: "Sudeep Tyagi", team: "CSK", role: "Bowler", country: "India", fromYear: 2008, toYear: 2011, price: 0.75 },
+  { name: "Shadab Jakati", team: "CSK", role: "Bowler", country: "India", fromYear: 2008, toYear: 2017, price: 0.75 },
+  { name: "Scott Styris", team: "DCH", role: "All-Rounder", country: "New Zealand", fromYear: 2008, toYear: 2011, price: 1.0 },
+  { name: "Mark Boucher", team: "RCB", role: "WK-Batter", country: "South Africa", fromYear: 2008, toYear: 2011, price: 1.5 },
+  { name: "Misbah-ul-Haq", team: "RCB", role: "Batter", country: "Pakistan", fromYear: 2008, toYear: 2008, price: 1.0 },
+  { name: "Wasim Jaffer", team: "RCB", role: "Batter", country: "India", fromYear: 2008, toYear: 2009, price: 0.75 },
+  { name: "Aakash Chopra", team: "KKR", role: "Batter", country: "India", fromYear: 2008, toYear: 2009, price: 0.75 },
+  { name: "Ajit Agarkar", team: "KKR", role: "Bowler", country: "India", fromYear: 2008, toYear: 2013, price: 1.0 },
+  { name: "Salman Butt", team: "KKR", role: "Batter", country: "Pakistan", fromYear: 2008, toYear: 2008, price: 1.0 },
+  { name: "Umar Gul", team: "KKR", role: "Bowler", country: "Pakistan", fromYear: 2008, toYear: 2008, price: 1.0 },
+  { name: "Mohammad Hafeez", team: "KKR", role: "All-Rounder", country: "Pakistan", fromYear: 2008, toYear: 2008, price: 1.0 },
+  { name: "Tatenda Taibu", team: "KKR", role: "WK-Batter", country: "Zimbabwe", fromYear: 2008, toYear: 2008, price: 0.75 },
+  { name: "Kamran Akmal", team: "RR", role: "WK-Batter", country: "Pakistan", fromYear: 2008, toYear: 2008, price: 1.0 },
+  { name: "Younis Khan", team: "RR", role: "Batter", country: "Pakistan", fromYear: 2008, toYear: 2008, price: 1.0 },
+  { name: "Dimitri Mascarenhas", team: "RR", role: "All-Rounder", country: "England", fromYear: 2008, toYear: 2013, price: 1.0 },
+  { name: "Swapnil Asnodkar", team: "RR", role: "Batter", country: "India", fromYear: 2008, toYear: 2011, price: 0.75 },
+  { name: "Siddharth Trivedi", team: "RR", role: "Bowler", country: "India", fromYear: 2008, toYear: 2013, price: 0.75 },
+  { name: "Pankaj Singh", team: "RR", role: "Bowler", country: "India", fromYear: 2008, toYear: 2015, price: 0.75 },
+  { name: "Farveez Maharoof", team: "DD", role: "All-Rounder", country: "Sri Lanka", fromYear: 2008, toYear: 2010, price: 1.0 },
+  { name: "Mohammad Asif", team: "DD", role: "Bowler", country: "Pakistan", fromYear: 2008, toYear: 2008, price: 1.5 },
+  { name: "Pradeep Sangwan", team: "DD", role: "Bowler", country: "India", fromYear: 2008, toYear: 2022, price: 0.75 },
+  { name: "Mithun Manhas", team: "DD", role: "Batter", country: "India", fromYear: 2008, toYear: 2014, price: 0.75 },
+  { name: "James Hopes", team: "KXIP", role: "All-Rounder", country: "Australia", fromYear: 2008, toYear: 2011, price: 1.0 },
+  { name: "Luke Pomersbach", team: "KXIP", role: "Batter", country: "Australia", fromYear: 2008, toYear: 2013, price: 0.75 },
+  { name: "Simon Katich", team: "KXIP", role: "Batter", country: "Australia", fromYear: 2008, toYear: 2009, price: 1.0 },
+  { name: "Ramnaresh Sarwan", team: "KXIP", role: "Batter", country: "West Indies", fromYear: 2008, toYear: 2008, price: 1.0 },
+  { name: "Ramesh Powar", team: "KXIP", role: "Bowler", country: "India", fromYear: 2008, toYear: 2013, price: 0.75 },
+  { name: "Shahid Afridi", team: "DCH", role: "All-Rounder", country: "Pakistan", fromYear: 2008, toYear: 2008, price: 1.5 },
+  { name: "Chamara Silva", team: "DCH", role: "Batter", country: "Sri Lanka", fromYear: 2008, toYear: 2008, price: 0.75 },
+  { name: "Nuwan Zoysa", team: "DCH", role: "Bowler", country: "Sri Lanka", fromYear: 2008, toYear: 2008, price: 0.75 },
+  { name: "Venugopal Rao", team: "DCH", role: "Batter", country: "India", fromYear: 2008, toYear: 2014, price: 0.75 },
+  { name: "Sanjay Bangar", team: "DCH", role: "All-Rounder", country: "India", fromYear: 2008, toYear: 2009, price: 0.75 },
+  { name: "Luke Ronchi", team: "MI", role: "WK-Batter", country: "Australia", fromYear: 2008, toYear: 2009, price: 0.75 },
+  { name: "Abhishek Nayar", team: "MI", role: "All-Rounder", country: "India", fromYear: 2008, toYear: 2014, price: 0.75 },
+  { name: "Ashwell Prince", team: "MI", role: "Batter", country: "South Africa", fromYear: 2008, toYear: 2008, price: 0.75 },
+  { name: "Dominic Thornely", team: "MI", role: "All-Rounder", country: "Australia", fromYear: 2008, toYear: 2008, price: 0.75 },
+  { name: "Bipul Sharma", team: "KXIP", role: "All-Rounder", country: "India", fromYear: 2010, toYear: 2018, price: 0.75 },
+  { name: "Tirumalasetti Suman", team: "DCH", role: "Batter", country: "India", fromYear: 2009, toYear: 2013, price: 0.75 },
+  { name: "Dwaraka Ravi Teja", team: "DCH", role: "Batter", country: "India", fromYear: 2008, toYear: 2013, price: 0.75 },
+  { name: "Shreevats Goswami", team: "RCB", role: "WK-Batter", country: "India", fromYear: 2008, toYear: 2021, price: 0.75 },
+  { name: "Bharath Chipli", team: "RCB", role: "Batter", country: "India", fromYear: 2008, toYear: 2013, price: 0.75 },
+  { name: "Balachandra Akhil", team: "RCB", role: "All-Rounder", country: "India", fromYear: 2008, toYear: 2010, price: 0.75 },
+  { name: "Prashant Parameswaran", team: "KTK", role: "Bowler", country: "India", fromYear: 2011, toYear: 2013, price: 0.5 },
+  { name: "Raiphi Gomez", team: "KTK", role: "All-Rounder", country: "India", fromYear: 2011, toYear: 2013, price: 0.5 },
+  { name: "Srikkanth Anirudha", team: "CSK", role: "Batter", country: "India", fromYear: 2008, toYear: 2013, price: 0.75 },
+  { name: "Abhinav Mukund", team: "CSK", role: "Batter", country: "India", fromYear: 2008, toYear: 2013, price: 0.75 },
+  { name: "Yo Mahesh", team: "DD", role: "Bowler", country: "India", fromYear: 2008, toYear: 2012, price: 0.75 },
+  { name: "Gagandeep Singh", team: "KXIP", role: "Bowler", country: "India", fromYear: 2008, toYear: 2008, price: 0.5 },
+  { name: "Sunny Sohal", team: "KXIP", role: "Batter", country: "India", fromYear: 2008, toYear: 2012, price: 0.75 },
+  { name: "Vikramjeet Malik", team: "KXIP", role: "Bowler", country: "India", fromYear: 2008, toYear: 2014, price: 0.75 },
+  { name: "Pinal Shah", team: "MI", role: "WK-Batter", country: "India", fromYear: 2008, toYear: 2011, price: 0.5 },
+  { name: "Niraj Patel", team: "RR", role: "Batter", country: "India", fromYear: 2008, toYear: 2009, price: 0.5 },
+  { name: "Mohammad Kaif", team: "RR", role: "Batter", country: "India", fromYear: 2008, toYear: 2012, price: 1.0 },
+  { name: "Ravindra Jadeja", team: "RR", role: "All-Rounder", country: "India", fromYear: 2008, toYear: 2026, price: 2.0 },
+  { name: "Ryan ten Doeschate", team: "KKR", role: "All-Rounder", country: "Netherlands", fromYear: 2011, toYear: 2015, price: 1.0 },
+  { name: "Fidel Edwards", team: "DCH", role: "Bowler", country: "West Indies", fromYear: 2009, toYear: 2009, price: 1.0 },
+  { name: "Kemar Roach", team: "DCH", role: "Bowler", country: "West Indies", fromYear: 2010, toYear: 2010, price: 1.0 },
+  { name: "Roelof van der Merwe", team: "RCB", role: "All-Rounder", country: "South Africa", fromYear: 2009, toYear: 2013, price: 1.0 },
+  { name: "Doug Bollinger", team: "CSK", role: "Bowler", country: "Australia", fromYear: 2010, toYear: 2012, price: 1.5 },
+  { name: "Michael Lumb", team: "RR", role: "Batter", country: "England", fromYear: 2010, toYear: 2011, price: 0.75 },
+  { name: "Paul Collingwood", team: "DD", role: "All-Rounder", country: "England", fromYear: 2010, toYear: 2011, price: 1.0 },
+  { name: "Owais Shah", team: "KKR", role: "Batter", country: "England", fromYear: 2010, toYear: 2013, price: 1.0 },
+  { name: "Sulieman Benn", team: "RR", role: "Bowler", country: "West Indies", fromYear: 2008, toYear: 2008, price: 0.75 },
+  { name: "Ravi Rampaul", team: "RCB", role: "Bowler", country: "West Indies", fromYear: 2013, toYear: 2014, price: 1.0 },
   { name: "Dhruv Jurel", team: "RR", role: "WK-Batter", country: "India", fromYear: 2023, toYear: 2026, price: 1.5 },
   { name: "Shimron Hetmyer", team: "RR", role: "Batter", country: "Overseas", fromYear: 2019, toYear: 2026, price: 2.0 },
   { name: "Wanindu Hasaranga", team: "RR", role: "All-Rounder", style: "Right-arm Leg-Spin", country: "Overseas", fromYear: 2021, toYear: 2026, price: 2.0 },
@@ -429,11 +498,16 @@ function runAIRetentions(franchises, year) {
 function pickAutoXI(squad = []) {
   const chosen = [];
   let overseas = 0;
-  for (const p of squad) {
+  // First ensure at least 4 Bowlers/All-Rounders are in the XI so WKs/Batters never have to bowl
+  const bowlersFirst = squad.filter((p) => p.role === "Bowler" || p.role === "All-Rounder");
+  const rest = squad.filter((p) => p.role !== "Bowler" && p.role !== "All-Rounder");
+  for (const p of [...bowlersFirst.slice(0, 5), ...rest, ...bowlersFirst.slice(5)]) {
     if (chosen.length >= 11) break;
     if (p.country !== "India" && overseas >= 4) continue;
-    chosen.push(p);
-    if (p.country !== "India") overseas += 1;
+    if (!chosen.some((c) => c.name === p.name)) {
+      chosen.push(p);
+      if (p.country !== "India") overseas += 1;
+    }
   }
   if (chosen.length < 11) {
     for (const p of squad) {
@@ -516,7 +590,12 @@ function createLiveLeagueMatchState(homeTeam, awayTeam, franchises, overs = 5) {
     out: false
   }));
   const awayBowlers = awayXI.filter((p) => p.role === "Bowler" || p.role === "All-Rounder").slice(0, 5);
-  const bowlerList = awayBowlers.length >= 2 ? awayBowlers : awayXI.slice(0, 4);
+  const bowlerList =
+    awayBowlers.length >= 2
+      ? awayBowlers
+      : getEraPool(2025)
+          .filter((p) => p.role === "Bowler" || p.role === "All-Rounder")
+          .slice(0, 5);
   const bowlerStats = {};
   bowlerList.forEach((bw, idx) => {
     const bid = String(bw.id || `bw-${idx}`);
